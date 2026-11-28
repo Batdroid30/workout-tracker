@@ -51,7 +51,6 @@ export async function GET() {
     
     if (workout.workout_exercises && workout.workout_exercises.length > 0) {
       for (const we of workout.workout_exercises) {
-        // @ts-ignore - foreign table join typing
         const exerciseName = `"${(we.exercise?.name || 'Unknown').replace(/"/g, '""')}"`
         
         if (we.sets && we.sets.length > 0) {

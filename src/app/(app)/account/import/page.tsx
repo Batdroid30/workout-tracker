@@ -18,37 +18,24 @@ export default function ImportPage() {
   const [file,          setFile]          = useState<File | null>(null)
   const [isUploading,   setIsUploading]   = useState(false)
   const [progress,      setProgress]      = useState(0)
-  const [phaseMessage,  setPhaseMessage]  = useState('')
   const [result,        setResult]        = useState<{
     success: boolean; count?: number; skipped?: number; error?: string; errors?: string[]
   } | null>(null)
   const router = useRouter()
+  const phaseMessage = isUploading ? IMPORT_PHASES.find(p => progress <= p.threshold)?.message ?? '' : ''
 
+  // Creeps the bar forward while the server works; the handler resets it at start and end.
   useEffect(() => {
-    let interval: NodeJS.Timeout
-    if (isUploading) {
-      setProgress(0)
-      interval = setInterval(() => {
-        setProgress(prev => {
-          if (prev >= 98) return prev
-          const increment = prev < 40 ? 2 : prev < 70 ? 1 : 0.5
-          return prev + increment
-        })
-      }, 500)
-    } else {
-      setProgress(0)
-    }
+    if (!isUploading) return
+    const interval = setInterval(() => {
+      setProgress(prev => {
+        if (prev >= 98) return prev
+        const increment = prev < 40 ? 2 : prev < 70 ? 1 : 0.5
+        return prev + increment
+      })
+    }, 500)
     return () => clearInterval(interval)
   }, [isUploading])
-
-  useEffect(() => {
-    if (isUploading) {
-      const phase = IMPORT_PHASES.find(p => progress <= p.threshold)
-      if (phase) setPhaseMessage(phase.message)
-    } else {
-      setPhaseMessage('')
-    }
-  }, [progress, isUploading])
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -61,6 +48,7 @@ export default function ImportPage() {
     e.preventDefault()
     if (!file) return
 
+    setProgress(0)
     setIsUploading(true)
     setResult(null)
 
@@ -89,10 +77,12 @@ export default function ImportPage() {
           ...(!prRes.success ? ['PR recalculation failed — your personal records may not be up to date'] : []),
         ],
       })
-    } catch {
+    } catch (error: unknown) {
+      console.error('Hevy import failed', error)
       setResult({ success: false, error: 'An unexpected error occurred' })
     } finally {
       setIsUploading(false)
+      setProgress(0)
     }
   }
 

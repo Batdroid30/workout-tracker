@@ -69,6 +69,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local, git-ignored planning scratch (may hold old copies of the code).
+    ".superpowers/**",
+    ".worktrees/**",
   ]),
 ]);
 

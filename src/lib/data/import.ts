@@ -35,7 +35,7 @@ export function parseHevyCSV(csvText: string): HevyRow[] {
     const values: string[] = []
     let current = ''
     let inQuotes = false
-    for (let char of currentLine) {
+    for (const char of currentLine) {
       if (char === '"') inQuotes = !inQuotes
       else if (char === ',' && !inQuotes) {
         values.push(current.trim())

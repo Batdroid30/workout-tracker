@@ -56,11 +56,9 @@ export const getExerciseProgression = cache(async (userId: string, exerciseId: s
     let maxW = 0, best1 = 0, vol = 0
     const dateStr = new Date(w.started_at).toISOString().split('T')[0]
     const bodyweightKg = workoutBodyweight(w.bodyweight_kg)
-    // @ts-ignore
     w.workout_exercises.forEach(we => {
       const exerciseName: string = (Array.isArray(we.exercise) ? we.exercise[0] : we.exercise)?.name ?? ''
       const assisted = isAssisted(exerciseName)
-      // @ts-ignore
       we.sets.forEach(s => {
         // Only completed sets count, the same rule Progress uses, so both pages agree.
         if (!s.is_warmup && s.completed_at && s.weight_kg && s.reps) {
@@ -140,13 +138,9 @@ export const getWeeklyMuscleGroupStats = cache(async (userId: string) => {
     quads: 0, hamstrings: 0, glutes: 0, calves: 0, core: 0, traps: 0, lats: 0
   }
   workouts?.forEach(w => {
-    // @ts-ignore
     w.workout_exercises.forEach(we => {
-      // @ts-ignore
       const group = we.exercise?.muscle_group
-      // @ts-ignore
       const secondaries: string[] = we.exercise?.secondary_muscles ?? []
-      // @ts-ignore
       const validSets = we.sets?.filter(s => !s.is_warmup).length || 0
       if (!group || validSets === 0) return
 

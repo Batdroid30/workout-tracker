@@ -136,7 +136,7 @@ export default function WorkoutPage() {
   // Plate calculator + rest timer state live here so they render outside
   // backdrop-filter cards (which break fixed positioning on WebKit).
   const [plateCalc, setPlateCalc] = useState<{ isOpen: boolean; weight: number }>({ isOpen: false, weight: 100 })
-  const handleOpenPlateCalc = useCallback((weight: number) => setPlateCalc({ isOpen: true, weight }), [])
+  const handleOpenPlateCalc = useCallback((weight: number) => setPlateCalc({ isOpen: true, weight }), [setPlateCalc])
 
   // Rest lives in the saved workout as an end time, so it survives leaving
   // the logger and the phone going to sleep.
@@ -172,7 +172,7 @@ export default function WorkoutPage() {
     } else {
       startFromTemplate(buildWorkoutTemplate(exercises, null, cycle?.scheme ?? null))
     }
-  }, [startWorkout, startFromTemplate, cycle])
+  }, [startWorkout, startFromTemplate, cycle, setFocusSheetOpen])
 
   // Exercise cache + usage frequency for "suggest next" chips and focus sheet
   const loadExerciseCache = useExerciseStore(s => s.load)

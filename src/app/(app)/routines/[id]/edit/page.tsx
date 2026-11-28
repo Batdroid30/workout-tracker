@@ -9,18 +9,23 @@ export const metadata = {
 }
 
 export default async function EditRoutinePage({ params }: { params: Promise<{ id: string }> }) {
-  const {  session } = await requireAuth()
-
+  const { session } = await requireAuth()
   const { id } = await params
-  
+
+  const routine = await loadOwnRoutine(id, session.user.id)
+  // redirect() throws to work, so it stays outside any try/catch.
+  if (!routine) redirect('/routines')
+
+  return <RoutineBuilderClient userId={session.user.id} initialRoutine={routine} />
+}
+
+// A missing routine, someone else's routine, or a failed fetch all send the lifter back to the list.
+async function loadOwnRoutine(id: string, userId: string) {
   try {
-    const routine = await getRoutineById(id, session.user.id)
-    if (routine.user_id !== session.user.id) {
-      redirect('/routines')
-    }
-    
-    return <RoutineBuilderClient userId={session.user.id} initialRoutine={routine} />
-  } catch (err) {
-    redirect('/routines')
+    const routine = await getRoutineById(id, userId)
+    return routine.user_id === userId ? routine : null
+  } catch (error: unknown) {
+    console.error('Failed to load routine for editing', id, error)
+    return null
   }
 }

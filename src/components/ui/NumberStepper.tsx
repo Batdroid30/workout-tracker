@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 
 interface NumberStepperProps {
   value: number
@@ -16,9 +16,13 @@ interface NumberStepperProps {
 export function NumberStepper({ value, onChange, step = 1, min = 0, max = 999 }: NumberStepperProps) {
   const [localStr, setLocalStr] = useState(value.toString())
 
-  useEffect(() => {
+  // When the value changes from outside, show it — adjusting state during render,
+  // React's pattern for resetting on a prop change, instead of an effect.
+  const [shownValue, setShownValue] = useState(value)
+  if (value !== shownValue) {
+    setShownValue(value)
     setLocalStr(value.toString())
-  }, [value])
+  }
 
   const handleDecrement = () => onChange(Math.max(min, value - step))
   const handleIncrement = () => onChange(Math.min(max, value + step))

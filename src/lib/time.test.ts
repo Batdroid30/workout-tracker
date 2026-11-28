@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatDuration, isSameLocalDay, restRemainingMs } from './time'
+import { daysSince, formatDuration, isSameLocalDay, restRemainingMs } from './time'
 
 describe('formatDuration', () => {
   it.each([
@@ -44,5 +44,12 @@ describe('isSameLocalDay', () => {
   it('uses the device time zone by default', () => {
     const now = new Date()
     expect(isSameLocalDay(now.toISOString(), now)).toBe(true)
+  })
+})
+
+describe('daysSince', () => {
+  it('counts whole UTC days from a calendar date to now', () => {
+    expect(daysSince('2026-11-25', new Date('2026-11-28T10:00:00Z'))).toBe(3)
+    expect(daysSince('2026-11-28', new Date('2026-11-28T23:59:00Z'))).toBe(0)
   })
 })

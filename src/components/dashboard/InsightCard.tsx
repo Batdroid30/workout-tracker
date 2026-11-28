@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { X } from 'lucide-react'
+import { useHydrated } from '@/hooks/useHydrated'
 import { cn } from '@/lib/utils'
 
 interface InsightCardProps {
@@ -13,6 +14,12 @@ interface InsightCardProps {
 }
 
 const DISMISS_DURATION_MS = 14 * 24 * 60 * 60 * 1000
+
+function isRecentlyDismissed(dismissKey: string | undefined): boolean {
+  if (!dismissKey) return false
+  const dismissedAt = localStorage.getItem(dismissKey)
+  return dismissedAt !== null && Date.now() - Number(dismissedAt) < DISMISS_DURATION_MS
+}
 
 const VARIANT_CLASS: Record<NonNullable<InsightCardProps['variant']>, string> = {
   neutral:  '',
@@ -27,20 +34,17 @@ export function InsightCard({
   dismissKey,
   children,
 }: InsightCardProps) {
-  const [dismissed, setDismissed] = useState(false)
-
-  useEffect(() => {
-    if (!dismissKey) return
-    const ts = localStorage.getItem(dismissKey)
-    if (ts && Date.now() - Number(ts) < DISMISS_DURATION_MS) setDismissed(true)
-  }, [dismissKey])
+  const isHydrated = useHydrated()
+  const [isDismissedNow, setIsDismissedNow] = useState(false)
+  // The saved dismissal lives on the phone, so it's only read after hydration.
+  const isDismissed = isDismissedNow || (isHydrated && isRecentlyDismissed(dismissKey))
 
   const handleDismiss = () => {
     if (dismissKey) localStorage.setItem(dismissKey, String(Date.now()))
-    setDismissed(true)
+    setIsDismissedNow(true)
   }
 
-  if (dismissed) return null
+  if (isDismissed) return null
 
   return (
     <div className={cn('card p-4', VARIANT_CLASS[variant])}>
