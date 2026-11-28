@@ -24,6 +24,7 @@ export default async function AccountPage() {
       <header className="flex items-center gap-4 mb-6">
         <div className="w-14 h-14 rounded-control overflow-hidden flex items-center justify-center shrink-0 bg-surface-raised border-2 border-border-strong">
           {profile?.avatar_url ? (
+            // eslint-disable-next-line @next/next/no-img-element -- avatar is resized on the phone before upload; next/image would only add optimisation cost
             <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
           ) : (
             <User className="w-7 h-7 text-tertiary" aria-hidden="true" />

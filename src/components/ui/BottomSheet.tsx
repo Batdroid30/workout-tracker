@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useHydrated } from '@/hooks/useHydrated'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { IconButton } from './IconButton'
@@ -36,8 +36,7 @@ export function BottomSheet({
   position = 'bottom',
 }: BottomSheetProps) {
   // Track client-side mount so createPortal is never called during SSR
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => { setMounted(true) }, [])
+  const mounted = useHydrated()
 
   if (!isOpen || !mounted) return null
 

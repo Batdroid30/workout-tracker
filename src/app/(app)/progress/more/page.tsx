@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { daysSince } from '@/lib/time'
 import { ProgressionLineChart } from '@/components/ui/ProgressionLineChart'
 import { PhaseCoachDetail } from '@/components/progress/PhaseCoachDetail'
 import { BodyweightSection } from '@/components/progress/BodyweightSection'
@@ -231,9 +232,7 @@ export default async function MoreStatsPage() {
 
   // Days since last session — derived from calendar entries (already loaded)
   const lastDate = calendarData.calendarEntries.at(-1)?.date ?? null
-  const daysSinceLastSession = lastDate
-    ? Math.floor((Date.now() - new Date(lastDate + 'T00:00:00Z').getTime()) / 86_400_000)
-    : null
+  const daysSinceLastSession = lastDate ? daysSince(lastDate, new Date()) : null
 
   return (
     <div className="min-h-screen p-5 pb-28">

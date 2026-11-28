@@ -30,3 +30,10 @@ function localDate(date: Date, timeZone?: string): string {
 export function isSameLocalDay(iso: string, now: Date, timeZone?: string): boolean {
   return localDate(new Date(iso), timeZone) === localDate(now, timeZone)
 }
+
+const MS_PER_DAY = 86_400_000
+
+/** Whole days from a "YYYY-MM-DD" calendar date (read as UTC midnight) to now. */
+export function daysSince(date: string, now: Date): number {
+  return Math.floor((now.getTime() - new Date(`${date}T00:00:00Z`).getTime()) / MS_PER_DAY)
+}

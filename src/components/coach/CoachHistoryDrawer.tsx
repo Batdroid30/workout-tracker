@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
+import useSWR from 'swr'
 import { History, MessageSquare, Trash2, Plus } from 'lucide-react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { Button, IconButton, Skeleton } from '@/components/ui'
@@ -12,6 +13,15 @@ interface CoachHistoryDrawerProps {
   currentConversationId: string | null
   onSelectConversation: (id: string) => void
   onNewChat: () => void
+}
+
+const CONVERSATIONS_KEY = 'coach-conversations'
+
+async function fetchConversations(): Promise<CoachConversation[]> {
+  const res = await fetch('/api/coach/conversations')
+  if (!res.ok) throw new Error(`Failed to fetch coach conversations: ${res.status}`)
+  const data: { conversations?: CoachConversation[] } = await res.json()
+  return data.conversations ?? []
 }
 
 function formatRelativeTime(dateStr: string): string {
@@ -33,48 +43,34 @@ export function CoachHistoryDrawer({
   onSelectConversation,
   onNewChat,
 }: CoachHistoryDrawerProps) {
-  const [conversations, setConversations] = useState<CoachConversation[]>([])
-  const [isLoading, setIsLoading] = useState(false)
+  // Only fetched while the drawer is open; reopening refreshes it.
+  const { data, error, isLoading, mutate } = useSWR(
+    isOpen ? CONVERSATIONS_KEY : null, fetchConversations, { revalidateOnFocus: false },
+  )
+  const conversations = data ?? []
   const [deletingId, setDeletingId] = useState<string | null>(null)
-
-  const fetchConversations = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const res = await fetch('/api/coach/conversations')
-      if (!res.ok) throw new Error('Failed to fetch')
-      const data = await res.json()
-      setConversations(data.conversations ?? [])
-    } catch {
-      // silently degrade — list stays empty
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
-
-  // Refresh list each time the drawer opens
-  useEffect(() => {
-    if (isOpen) fetchConversations()
-  }, [isOpen, fetchConversations])
 
   const handleDelete = useCallback(
     async (e: React.MouseEvent, id: string) => {
       e.stopPropagation()
       setDeletingId(id)
       try {
-        await fetch(`/api/coach/conversations/${id}`, { method: 'DELETE' })
-        setConversations(prev => prev.filter(c => c.id !== id))
+        const res = await fetch(`/api/coach/conversations/${id}`, { method: 'DELETE' })
+        if (!res.ok) throw new Error(`Delete failed: ${res.status}`)
+        await mutate(current => (current ?? []).filter(c => c.id !== id), { revalidate: false })
         // If we deleted the active conversation, start fresh
         if (id === currentConversationId) {
           onNewChat()
           onClose()
         }
-      } catch {
-        // silently degrade
+      } catch (deleteError: unknown) {
+        // The chat stays in the list, so the lifter can see it wasn't deleted and try again.
+        console.error('Failed to delete coach conversation', id, deleteError)
       } finally {
         setDeletingId(null)
       }
     },
-    [currentConversationId, onNewChat, onClose]
+    [currentConversationId, onNewChat, onClose, mutate]
   )
 
   const handleSelect = useCallback(
@@ -103,6 +99,11 @@ export function CoachHistoryDrawer({
           {[1, 2, 3].map(i => (
             <Skeleton key={i} className="h-16 rounded-control" />
           ))}
+        </div>
+      ) : error ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+          <p className="t-body-sm">Couldn&apos;t load your past chats.</p>
+          <Button variant="secondary" onClick={() => mutate()}>Try again</Button>
         </div>
       ) : conversations.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">

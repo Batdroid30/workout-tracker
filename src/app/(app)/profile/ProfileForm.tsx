@@ -184,6 +184,7 @@ export function ProfileForm({ profile, userEmail }: ProfileFormProps) {
             className="w-24 h-24 rounded-card overflow-hidden flex items-center justify-center relative bg-surface-raised border-2 border-border-strong"
           >
             {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- avatar is resized on the phone before upload (and may be a local preview); next/image would only add optimisation cost
               <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
             ) : (
               <User className="w-10 h-10 text-tertiary" />
@@ -338,13 +339,10 @@ export function ProfileForm({ profile, userEmail }: ProfileFormProps) {
       <div className="space-y-2 pt-2 border-t border-border">
         <p className="t-label mb-3">Account</p>
 
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => { window.location.href = '/api/export' }}
-        >
+        {/* A file download, not a page, so a plain link rather than client navigation. */}
+        <a href="/api/export" download className={getButtonClassName({ variant: 'secondary' })}>
           Export workout data (CSV)
-        </Button>
+        </a>
 
         <Link
           href="/account/import"

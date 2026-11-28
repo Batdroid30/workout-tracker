@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { Search, X, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Exercise } from '@/types/database'
@@ -35,9 +35,12 @@ export function AddExerciseModal({ isOpen, onClose, onConfirm }: AddExerciseModa
 
   const { exercises, loading } = useExercises(isOpen)
 
-  useEffect(() => {
+  // Opening the modal starts a fresh search — reset during render when isOpen flips on.
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
     if (isOpen) { setSearchQuery(''); setActiveTab('All'); setSelectedIds(new Set()) }
-  }, [isOpen])
+  }
 
   const filteredExercises = useMemo(() => {
     return exercises.filter(ex => {

@@ -38,6 +38,7 @@ export function HomeHeader({ greeting, dateLabel, firstName, avatarUrl, initial 
         className="focus-ring w-11 h-11 shrink-0 rounded-pill overflow-hidden flex items-center justify-center border border-border-strong bg-surface-raised"
       >
         {avatarUrl
+          // eslint-disable-next-line @next/next/no-img-element -- avatar is resized on the phone before upload; next/image would only add optimisation cost
           ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
           : <span className="text-sm font-semibold text-primary">{initial}</span>}
       </Link>

@@ -91,13 +91,16 @@ export function WorkoutCalendar({ entries, monthCount = 6 }: WorkoutCalendarProp
   // Build list of months to display (oldest first, ending with current month)
   const now = new Date()
   const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  // Plain numbers, so the month list only rebuilds when the month actually changes.
+  const currentYear = now.getFullYear()
+  const currentMonth = now.getMonth()
 
   const months = useMemo(() => {
     const list: { year: number; month: number }[] = []
-    
+
     // Find oldest date or default to monthCount ago
     const oldestDateStr = entries[0]?.date
-    let startDate = new Date()
+    let startDate = new Date(currentYear, currentMonth, 1)
     if (oldestDateStr) {
       const parts = oldestDateStr.split('-')
       startDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, 1)
@@ -105,8 +108,6 @@ export function WorkoutCalendar({ entries, monthCount = 6 }: WorkoutCalendarProp
       startDate.setMonth(startDate.getMonth() - (monthCount - 1))
     }
 
-    const currentYear = now.getFullYear()
-    const currentMonth = now.getMonth()
     const end = new Date(currentYear, currentMonth, 1)
 
     // Generate month sequence
@@ -123,7 +124,7 @@ export function WorkoutCalendar({ entries, monthCount = 6 }: WorkoutCalendarProp
     }
 
     return list
-  }, [entries, monthCount])
+  }, [entries, monthCount, currentYear, currentMonth])
 
   const [activeIndex, setActiveIndex] = useState(months.length - 1)
   const containerRef = useRef<HTMLDivElement>(null)
