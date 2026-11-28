@@ -17,7 +17,16 @@ const geistMono = Geist_Mono({
   weight: ["400", "500", "600"],
 });
 
+// Absolute base for share-preview and icon URLs. Vercel sets the production
+// domain; NEXT_PUBLIC_SITE_URL overrides it, and dev falls back to localhost.
+function siteUrl(): URL {
+  if (process.env.NEXT_PUBLIC_SITE_URL) return new URL(process.env.NEXT_PUBLIC_SITE_URL);
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return new URL(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+  return new URL("http://localhost:3000");
+}
+
 export const metadata: Metadata = {
+  metadataBase: siteUrl(),
   title: "Lifts",
   description: "A quieter strength for the long game.",
   manifest: "/manifest.json",
