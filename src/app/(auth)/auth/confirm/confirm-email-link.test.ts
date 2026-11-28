@@ -1,7 +1,18 @@
 import { describe, it, expect, vi } from 'vitest'
-import { BAD_LINK_PATH, confirmEmailLink } from './confirm-email-link'
+import { BAD_LINK_PATH, confirmEmailLink, readResetLink } from './confirm-email-link'
 
 const params = (query: string) => new URLSearchParams(query)
+
+describe('readResetLink', () => {
+  it('reads a reset link without checking (or using up) its token', () => {
+    expect(readResetLink(params('token_hash=abc123&type=recovery'))).toEqual({ token_hash: 'abc123', type: 'recovery' })
+  })
+
+  it('rejects a link with no token or for another kind of email', () => {
+    expect(readResetLink(params('type=recovery'))).toBeNull()
+    expect(readResetLink(params('token_hash=abc123&type=signup'))).toBeNull()
+  })
+})
 
 describe('confirmEmailLink', () => {
   it('signs the lifter in from a reset link and opens the new-password form', async () => {

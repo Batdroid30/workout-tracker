@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 vi.mock('./actions', () => ({ forgotPassword: vi.fn() }))
 
 import ForgotPasswordPage from './page'
-import { BAD_LINK_PATH } from '@/app/auth/confirm/confirm-email-link'
+import { BAD_LINK_PATH } from '@/app/(auth)/auth/confirm/confirm-email-link'
 
 async function renderWith(query: Record<string, string>) {
   return renderToStaticMarkup(await ForgotPasswordPage({ searchParams: Promise.resolve(query) }))
