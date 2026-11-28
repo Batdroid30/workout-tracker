@@ -270,11 +270,54 @@ function toError(error: unknown): Error | null {
   return error instanceof Error ? error : new Error(String(error))
 }
 
-export function toHookResult(data: ExercisePlanData | null, error: unknown, isLoading: boolean): ExercisePlanResult {
-  const failure = toError(error)
-  if (failure || !data) return { plan: null, previous: null, hitRate: null, isLoading, error: failure }
+/** The lookups a plan can't do without: history, and the training cycle that sets the week. */
+export interface PlanFailures {
+  history?: unknown
+  cycle?: unknown
+}
+
+export function toHookResult(data: ExercisePlanData | null, failures: PlanFailures, isLoading: boolean): ExercisePlanResult {
+  const historyFailure = toError(failures.history)
+  if (historyFailure || !data) return { plan: null, previous: null, hitRate: null, isLoading, error: historyFailure }
   const hasSuggestedSets = data.hitRate !== null && data.hitRate.total > 0
-  return { ...data, hitRate: hasSuggestedSets ? data.hitRate : null, isLoading, error: null }
+  const hitRateShown = hasSuggestedSets ? data.hitRate : null
+  // Without the cycle the week type is a guess, so no plan — but last time is still true.
+  const cycleFailure = toError(failures.cycle)
+  if (cycleFailure) return { ...data, plan: null, hitRate: hitRateShown, isLoading, error: cycleFailure }
+  return { ...data, hitRate: hitRateShown, isLoading, error: null }
+}
+
+interface Lookup<T> { data: T | undefined; error: unknown }
+
+export interface SideLookups {
+  profile: Lookup<SuggestionProfile>
+  readiness: Lookup<number | null>
+  step: Lookup<number | null>
+}
+
+export interface SideValues {
+  profile: SuggestionProfile
+  readinessAverage: number | null
+  weightStep: number | null
+}
+
+const DEFAULT_PROFILE: SuggestionProfile = { training_goal: null, experience_level: null, training_phase: null }
+
+function isSettled<T>(lookup: Lookup<T>): boolean {
+  return lookup.data !== undefined || lookup.error !== undefined
+}
+
+/**
+ * Profile, readiness and weight step only fine-tune a plan, so a failed one falls
+ * back to its default instead of hiding the plan. Null while any is still loading.
+ */
+export function settleSideLookups({ profile, readiness, step }: SideLookups): SideValues | null {
+  if (!isSettled(profile) || !isSettled(readiness) || !isSettled(step)) return null
+  return {
+    profile: profile.data ?? DEFAULT_PROFILE,
+    readinessAverage: readiness.data ?? null,
+    weightStep: step.data ?? null,
+  }
 }
 
 export function buildPlanData(args: ResolvePlanArgs): ExercisePlanData {

@@ -12,7 +12,11 @@ export function weightStepKey(exerciseId: string): string {
 
 /** The lifter's saved weight step for one exercise; data is null when none is saved. */
 export function useWeightStep(exerciseId: string) {
-  return useSWR(weightStepKey(exerciseId), () => fetchWeightStep(exerciseId), { revalidateOnFocus: false })
+  return useSWR(weightStepKey(exerciseId), () => fetchWeightStep(exerciseId), {
+    revalidateOnFocus: false,
+    // A failed lookup falls back to the equipment's default step, so it's logged rather than shown.
+    onError: (error: unknown) => console.error('Weight step lookup failed; using the default', error),
+  })
 }
 
 /** Saves a step, then refreshes the plan that reads it. Resolves true when saved. */

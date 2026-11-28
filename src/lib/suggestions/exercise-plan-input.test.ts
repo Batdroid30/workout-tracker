@@ -6,6 +6,7 @@ import {
   buildPlanContext,
   buildPlanData,
   resolveExercisePlan,
+  settleSideLookups,
   toHookResult,
   toPreviousSession,
 } from './exercise-plan-input'
@@ -215,32 +216,59 @@ describe('toPreviousSession', () => {
 })
 
 describe('toHookResult', () => {
-  it('surfaces history query error', () => {
+  it('surfaces history query error and shows nothing', () => {
     const error = new Error('boom')
-    const data = { plan: null, previous: null, hitRate: { hits: 1, total: 2 } }
-    expect(toHookResult(data, error, false)).toEqual({
+    const data = { plan: null, previous: makeSession(30, [10]), hitRate: { hits: 1, total: 2 } }
+    expect(toHookResult(data, { history: error }, false)).toEqual({
       plan: null, previous: null, hitRate: null, isLoading: false, error,
     })
   })
 
   it('passes data through and reports no hit rate when nothing was suggested', () => {
     const previous = makeSession(30, [10])
-    const result = toHookResult({ plan: null, previous, hitRate: { hits: 0, total: 0 } }, undefined, true)
+    const result = toHookResult({ plan: null, previous, hitRate: { hits: 0, total: 0 } }, {}, true)
     expect(result).toEqual({ plan: null, previous, hitRate: null, isLoading: true, error: null })
   })
 
-  it('drops a computed plan when the training cycle failed to load', () => {
+  it('drops the plan but keeps last time when the training cycle failed to load', () => {
     const exercise = makeActiveExercise()
     const data = buildPlanData({
       history: [makeSession(30, [10, 9, 7])], ctx: contextFor(exercise, null), exercise, todayBodyweightKg: 75, now: NOW,
     })
     const cycleError = new Error('cycle down')
     expect(data.plan).not.toBeNull()
-    expect(toHookResult(data, cycleError, false)).toMatchObject({ plan: null, error: cycleError })
+    expect(toHookResult(data, { cycle: cycleError }, false)).toMatchObject({
+      plan: null, previous: data.previous, error: cycleError,
+    })
   })
 
   it('wraps a non-Error failure in an Error', () => {
-    expect(toHookResult(null, 'offline', false).error).toBeInstanceOf(Error)
+    expect(toHookResult(null, { history: 'offline' }, false).error).toBeInstanceOf(Error)
+  })
+})
+
+describe('settleSideLookups', () => {
+  const ready = { profile: { data: PROFILE, error: undefined }, readiness: { data: 2, error: undefined }, step: { data: 5, error: undefined } }
+
+  it('waits while any side lookup is still loading', () => {
+    expect(settleSideLookups({ ...ready, readiness: { data: undefined, error: undefined } })).toBeNull()
+  })
+
+  it('uses the loaded values', () => {
+    expect(settleSideLookups(ready)).toEqual({ profile: PROFILE, readinessAverage: 2, weightStep: 5 })
+  })
+
+  it('falls back to defaults when a side lookup fails, instead of hiding the plan', () => {
+    const failed = new Error('down')
+    expect(settleSideLookups({
+      profile: { data: undefined, error: failed },
+      readiness: { data: undefined, error: failed },
+      step: { data: undefined, error: failed },
+    })).toEqual({
+      profile: { training_goal: null, experience_level: null, training_phase: null },
+      readinessAverage: null,
+      weightStep: null,
+    })
   })
 })
 
