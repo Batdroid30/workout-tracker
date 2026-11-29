@@ -9,7 +9,7 @@ import {
   fetchSuggestionHistory, fetchSuggestionProfile, fetchTodayReadinessAverage,
 } from '@/lib/data/suggestion-history'
 import {
-  buildPlanContext, buildPlanData, historyOptions, toHookResult,
+  buildPlanContext, buildPlanData, historyOptions, settleSideLookups, toHookResult,
   type ExercisePlanResult,
 } from '@/lib/suggestions/exercise-plan-input'
 import { useWorkoutStore } from '@/store/workout.store'
@@ -24,8 +24,9 @@ export function useExercisePlan(exercise: ActiveExercise): ExercisePlanResult {
   const todayBodyweightKg = useWorkoutStore(s => s.userBodyweight) ?? FALLBACK_BODYWEIGHT_KG
   const { cycle, isLoading: isCycleLoading, error: cycleError } = useTrainingCycle()
 
-  const profile = useSWR('user-profile-for-suggestions', fetchSuggestionProfile, SWR_OPTIONS)
-  const readiness = useSWR('readiness-today', fetchTodayReadinessAverage, SWR_OPTIONS)
+  // Side lookups only fine-tune the plan: a failure is logged and falls back to a default.
+  const profile = useSWR('user-profile-for-suggestions', fetchSuggestionProfile, sideLookupOptions('profile'))
+  const readiness = useSWR('readiness-today', fetchTodayReadinessAverage, sideLookupOptions('readiness'))
   const step = useWeightStep(exerciseId)
   const history = useSWR(
     `suggestion-history-${exerciseId}-${options.isAssisted ? 'assisted' : 'load'}-${options.isBodyweightOnly ? 'bw' : 'kg'}`,
@@ -33,19 +34,25 @@ export function useExercisePlan(exercise: ActiveExercise): ExercisePlanResult {
     SWR_OPTIONS,
   )
 
-  const isReady = history.data !== undefined && profile.data !== undefined
-    && readiness.data !== undefined && step.data !== undefined && !isCycleLoading
+  const side = settleSideLookups({ profile, readiness, step })
+  const isReady = history.data !== undefined && side !== null && !isCycleLoading
+  // `side` is a new object each render; its fields are the stable inputs.
+  const sideProfile = side?.profile
+  const weightStep = side?.weightStep ?? null
+  const readinessAverage = side?.readinessAverage ?? null
 
   const data = useMemo(() => {
-    if (!isReady || !history.data || !profile.data) return null
-    const ctx = buildPlanContext({
-      exercise, cycle, profile: profile.data,
-      weightStep: step.data ?? null, readinessAverage: readiness.data ?? null,
-    })
+    if (!isReady || !history.data || !sideProfile) return null
+    const ctx = buildPlanContext({ exercise, cycle, profile: sideProfile, weightStep, readinessAverage })
     return buildPlanData({ history: history.data, ctx, exercise, todayBodyweightKg, now: new Date() })
-  }, [isReady, history.data, cycle, profile.data, readiness.data, step.data, exercise, todayBodyweightKg])
+  }, [isReady, history.data, cycle, sideProfile, weightStep, readinessAverage, exercise, todayBodyweightKg])
 
   // A failed cycle fetch must not fall back to the no-cycle week; that fallback is for users without a cycle.
-  const error = history.error ?? profile.error ?? readiness.error ?? step.error ?? cycleError
-  return toHookResult(data, error, !isReady && !error)
+  const failures = { history: history.error, cycle: cycleError }
+  const isFatal = Boolean(history.error)
+  return toHookResult(data, failures, !isReady && !isFatal)
+}
+
+function sideLookupOptions(name: string) {
+  return { ...SWR_OPTIONS, onError: (error: unknown) => console.error(`Suggestion ${name} lookup failed; using the default`, error) }
 }
