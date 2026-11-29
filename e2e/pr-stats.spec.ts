@@ -1,13 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { login, requireTestAccount } from './auth-helpers';
 
 test.describe('PRs and Stats', () => {
+  requireTestAccount();
+
   test.beforeEach(async ({ page }) => {
-    // Log in
-    await page.goto('/login');
-    await page.fill('input[name="email"]', 'global_test@lifts.app');
-    await page.fill('input[name="password"]', 'password123');
-    await page.click('button[type="submit"]');
-    await expect(page).toHaveURL('/dashboard', { timeout: 15000 });
+    await login(page);
   });
 
   test('should view progress and verify data is present', async ({ page }) => {

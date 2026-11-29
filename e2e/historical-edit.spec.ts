@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { login, requireTestAccount } from './auth-helpers';
 
 // Regression coverage for the server actions that mutate historical workout
 // data (updateHistoricalSetAction, deleteHistoricalExerciseAction).
@@ -8,14 +9,6 @@ import { test, expect, Page } from '@playwright/test';
 // negative test (User B tries to edit User A's set) requires a second seeded
 // account and is intentionally not covered here; if/when a second fixture
 // user exists, add it as a separate test that asserts the action throws.
-
-async function login(page: Page) {
-  await page.goto('/login');
-  await page.fill('input[name="email"]', 'global_test@lifts.app');
-  await page.fill('input[name="password"]', 'password123');
-  await page.click('button[type="submit"]');
-  await expect(page).toHaveURL('/dashboard', { timeout: 15000 });
-}
 
 async function seedSingleSetWorkout(page: Page, weight: string, reps: string) {
   await page.goto('/workout');
@@ -64,6 +57,8 @@ async function openMostRecentWorkout(page: Page) {
 }
 
 test.describe('Historical workout mutations (ownership-checked actions)', () => {
+  requireTestAccount();
+
   test.beforeEach(async ({ page }) => {
     await login(page);
   });
