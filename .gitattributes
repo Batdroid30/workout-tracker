@@ -1,0 +1,13 @@
+# Keep text files LF in the repo and in every working copy, whatever the OS
+# or core.autocrlf setting, so diffs show real changes, not line endings.
+* text=auto eol=lf
+
+# Binary assets: never touch.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
