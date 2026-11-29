@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getCurrentUserId, getSupabaseClient } from '@/lib/supabase/client'
 import { DatabaseError } from '@/lib/errors'
 import { effectiveLoad, workoutBodyweight } from '@/lib/load'
+import { localDateString } from '@/lib/time'
 import type { LoggedSet, PastSession } from '@/lib/suggestions/types'
 import type { SuggestionProfile } from '@/lib/suggestions/exercise-plan-input'
 
@@ -154,7 +155,8 @@ export async function fetchTodayReadinessAverage(): Promise<number | null> {
   const userId = await getCurrentUserId()
   if (!userId) return null
 
-  const today = new Date().toISOString().split('T')[0]
+  // Runs on the phone, so its own clock gives the lifter's calendar day — the day readiness is saved under.
+  const today = localDateString(new Date())
   const { data, error } = await getSupabaseClient()
     .from('readiness_logs')
     .select('sleep_score, soreness_score, energy_score')

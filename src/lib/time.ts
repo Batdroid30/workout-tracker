@@ -22,13 +22,38 @@ export function restRemainingMs(rest: { endsAt: number } | null, now: number): n
   return Math.max(0, rest.endsAt - now)
 }
 
-function localDate(date: Date, timeZone?: string): string {
+/** "YYYY-MM-DD" for the calendar day in a time zone (the runtime's own zone when none is given). */
+export function localDateString(date: Date, timeZone?: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 }
 
 // Compares calendar days where the lifter is, not on the server's UTC clock.
 export function isSameLocalDay(iso: string, now: Date, timeZone?: string): boolean {
-  return localDate(new Date(iso), timeZone) === localDate(now, timeZone)
+  return localDateString(new Date(iso), timeZone) === localDateString(now, timeZone)
+}
+
+/** A "YYYY-MM-DD" date moved by whole days. */
+export function shiftDateString(date: string, days: number): string {
+  const shifted = new Date(`${date}T12:00:00Z`)
+  shifted.setUTCDate(shifted.getUTCDate() + days)
+  return shifted.toISOString().slice(0, 10)
+}
+
+// The phone sends its time zone in this cookie so the server can tell what
+// day it is for the lifter (readiness is logged per calendar day).
+export const TIME_ZONE_COOKIE = 'tz'
+const MAX_TIME_ZONE_LENGTH = 64
+
+/** The value when it's a real IANA time zone ("Asia/Kolkata"), else null. */
+export function toTimeZone(value: string | undefined): string | null {
+  if (!value || value.length > MAX_TIME_ZONE_LENGTH) return null
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: value })
+    return value
+  } catch {
+    // RangeError: not a time zone this runtime knows, so it's treated as unset.
+    return null
+  }
 }
 
 const MS_PER_DAY = 86_400_000
