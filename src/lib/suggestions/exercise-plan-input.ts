@@ -221,9 +221,20 @@ function storageReason(
       : explanation.reason
   }
   // Rebuilt from the final sets so the copy always matches the numbers on screen.
+  const rangeMax = withWeekOverrides(ctx).repRange.max
+  if (kind === 'weighted') {
+    // Weighted lifts read in added weight, like the chip: "Same +12 kg", not "Same 92 kg".
+    const toAdded = (weightKg: number) => Math.round((weightKg - args.todayBodyweightKg) * 100) / 100
+    return buildReason(
+      explanation.rule, explanation.modifiers,
+      sets.map(set => ({ ...set, weightKg: toAdded(set.weightKg) })),
+      referenceSets.map(set => ({ ...set, weightKg: toAdded(set.weightKg) })),
+      { style: 'added', rangeMax },
+    )
+  }
   return buildReason(explanation.rule, explanation.modifiers, sets, referenceSets, {
     style: kind === 'assisted' ? 'assistance' : 'load',
-    rangeMax: withWeekOverrides(ctx).repRange.max,
+    rangeMax,
   })
 }
 
