@@ -108,13 +108,15 @@ export function SetLogger({
       const userId = await getCurrentUserId()
       if (!userId || cancelled) return
 
-      const { data } = await supabase
+      // Most exercises have no saved rest time, so no row is normal (maybeSingle, not single).
+      const { data, error } = await supabase
         .from('user_exercise_preferences')
         .select('rest_seconds')
         .eq('user_id', userId)
         .eq('exercise_id', exercise.exercise.id)
-        .single()
+        .maybeSingle()
 
+      if (error) console.error('Failed to load saved rest time; using the default', error)
       if (cancelled || !data) return
       setRestSeconds(data.rest_seconds)
       updateExerciseRestSeconds(exerciseIndex, data.rest_seconds)
