@@ -12,13 +12,11 @@ test.describe('PRs and Stats', () => {
     // Navigate to Progress tab
     await page.goto('/progress');
 
-    // The h1 on the progress page is "Your data." (italic dot) — just check the URL
     await expect(page).toHaveURL('/progress');
-    // Check the page label above h1 which is a plain div with class t-label
-    await expect(page.locator('.t-label').first()).toContainText('Progress');
+    await expect(page.getByRole('heading', { level: 1, name: 'Getting stronger' })).toBeVisible();
 
-    // Check for "Total Volume Lifted" stat card (the metric shown on the progress page)
-    await expect(page.locator('text=Total Volume Lifted').first()).toBeVisible();
+    // The links to the deeper progress pages render for every account, with or without data.
+    await expect(page.getByRole('region', { name: 'More progress' }).getByRole('link').first()).toBeVisible();
   });
 
   test('should be able to view and delete a past workout from history', async ({ page }) => {
