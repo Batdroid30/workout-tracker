@@ -18,13 +18,14 @@ const LOW_CONFIDENCE_RULES: PlanRule[] = ['calibration', 'reps-only']
 interface RoutedPlan { sets: SetSuggestion[]; rule: PlanRule; modifiers: PlanModifier[] }
 
 /** Assisted lifts are explained in assistance kg, where less is progress. */
-export type LoadStyle = 'load' | 'assistance'
+export type LoadStyle = 'load' | 'assistance' | 'added'
 
 /** How the reason reads its numbers: the load style, and the range max that held reps are capped at. */
 export interface ReasonOptions { style: LoadStyle; rangeMax: number }
 
 function formatLoad(weightKg: number, style: LoadStyle = 'load'): string {
   if (style === 'assistance') return weightKg === 0 ? 'no assistance' : `${weightKg} kg assistance`
+  if (style === 'added') return weightKg === 0 ? 'bodyweight' : `+${weightKg} kg`
   return weightKg === 0 ? 'bodyweight' : `${weightKg} kg`
 }
 
@@ -159,21 +160,21 @@ type ReasonBuilder = (
 ) => string
 
 const REASONS: Record<PlanRule, ReasonBuilder> = {
-  'weight-up': (first, plan) =>
-    `You hit the top of the range — move up to ${formatLoad(first.weightKg)} for ${formatRepList(plan)} reps.`,
-  'weight-up-forced': (first, plan) =>
-    `Top of the range two sessions running — move up to ${formatLoad(first.weightKg)} for ${formatRepList(plan)} reps.`,
+  'weight-up': (first, plan, _reference, { style }) =>
+    `You hit the top of the range — move up to ${formatLoad(first.weightKg, style)} for ${formatRepList(plan)} reps.`,
+  'weight-up-forced': (first, plan, _reference, { style }) =>
+    `Top of the range two sessions running — move up to ${formatLoad(first.weightKg, style)} for ${formatRepList(plan)} reps.`,
   'hold-add-reps': describeHold,
   'hold-match': describeHold,
-  'come-down': (first, plan) =>
-    `Last time was too heavy to reach this rep range — drop to ${formatLoad(first.weightKg)} for ${formatRepList(plan)} reps.`,
-  'stall-reset': (first, plan) =>
-    `Stalled for three sessions — reset to ${formatLoad(first.weightKg)} for ${formatRepList(plan)} reps and build back up.`,
-  'reps-only': (first, plan) =>
-    `Top of the range last time — move up to ${formatLoad(first.weightKg)} and aim for ${formatRepList(plan)} reps.`,
+  'come-down': (first, plan, _reference, { style }) =>
+    `Last time was too heavy to reach this rep range — drop to ${formatLoad(first.weightKg, style)} for ${formatRepList(plan)} reps.`,
+  'stall-reset': (first, plan, _reference, { style }) =>
+    `Stalled for three sessions — reset to ${formatLoad(first.weightKg, style)} for ${formatRepList(plan)} reps and build back up.`,
+  'reps-only': (first, plan, _reference, { style }) =>
+    `Top of the range last time — move up to ${formatLoad(first.weightKg, style)} and aim for ${formatRepList(plan)} reps.`,
   calibration: (first, _plan, _reference, { style }) =>
     `First week in this rep range for this lift — start at ${formatLoad(first.weightKg, style)} × ${formatReps(first)} and stop with ${formatRepsLeft(first.rpeTarget)} reps left.`,
-  'top-set-up': first => `Top set moves up to ${formatLoad(first.weightKg)} × ${first.reps}.`,
+  'top-set-up': (first, _plan, _reference, { style }) => `Top set moves up to ${formatLoad(first.weightKg, style)} × ${first.reps}.`,
   'top-set-hold': (first, _plan, _reference, { style }) => `Hold the top set at ${formatLoad(first.weightKg, style)} and aim for ${first.reps} reps.`,
   deload: describeDeload,
 }

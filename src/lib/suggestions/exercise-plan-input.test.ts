@@ -344,6 +344,22 @@ describe('resolveExercisePlan — assisted and weighted numbers stay on the equi
     expect(formatAddedWeight(plan?.sets[0].weightKg ?? 0, 80.3)).toBe('+12.5kg')
   })
 
+  it('keeps an off-grid added weight (a 12 kg kettlebell) on a hold', () => {
+    const history = [makeSession(92, [10, 9, 7], { bodyweightKg: 80 })]
+    const plan = planFor(WEIGHTED_DIP, history, 80)
+    expect(plan?.explanation.rule).toBe('hold-add-reps')
+    expect(plan?.sets.map(set => formatAddedWeight(set.weightKg, 80))).toEqual(['+12kg', '+12kg', '+12kg'])
+    expect(plan?.explanation.reason).toBe('Same +12 kg — add a rep on set 3 (7 → 8).')
+  })
+
+  it('still snaps to the step grid when the weight actually moves', () => {
+    const history = [makeSession(92, [12, 12, 11], { bodyweightKg: 80 })]
+    const plan = planFor(WEIGHTED_DIP, history, 80)
+    expect(plan?.explanation.rule).toBe('weight-up')
+    expect(formatAddedWeight(plan?.sets[0].weightKg ?? 0, 80)).toBe('+15kg')
+    expect(plan?.explanation.reason).toContain('move up to +15 kg')
+  })
+
   it('holds the added weight when bodyweight changed since', () => {
     const history = [makeSession(90, [10, 9, 7], { bodyweightKg: 80 })]
     const plan = planFor(WEIGHTED_DIP, history, 81)

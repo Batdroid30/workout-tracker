@@ -24,13 +24,35 @@ function roundToHundredth(kg: number): number {
   return Math.round(kg * 100) / 100
 }
 
-/** Weighted lifts store bodyweight + added; the added weight is what goes on the belt, so it sits on the grid. */
-function weightedTotal(loadKg: number, { todayBodyweightKg, stepKg }: StorageArgs): number {
-  return roundToHundredth(todayBodyweightKg + roundToGrid(loadKg - todayBodyweightKg, stepKg))
-}
-
 function referenceLoadAt(referenceSets: LoggedSet[], index: number): number | null {
   return (referenceSets[index] ?? referenceSets.at(-1))?.weightKg ?? null
+}
+
+/**
+ * The added weight on the belt for a weighted lift. The planner rounds total
+ * load, whose grid is offset by bodyweight, so the change is re-judged in added
+ * weight: a hold keeps exactly what was used (a 12 kg kettlebell stays +12), and
+ * a move up or down is at least one real step.
+ */
+function directedAddedWeight(loadKg: number, index: number, args: StorageArgs): number {
+  const { todayBodyweightKg, stepKg } = args
+  const added = roundToGrid(loadKg - todayBodyweightKg, stepKg)
+  const referenceLoad = referenceLoadAt(args.referenceSets, index)
+  if (referenceLoad === null) return added
+  const referenceAdded = referenceLoad - todayBodyweightKg
+  const halfStep = stepKg / 2
+  if (loadKg > referenceLoad + LOAD_EPSILON) {
+    return added >= referenceAdded + halfStep ? added : roundToGrid(referenceAdded + stepKg, stepKg)
+  }
+  if (loadKg < referenceLoad - LOAD_EPSILON) {
+    return added <= referenceAdded - halfStep ? added : roundToGrid(referenceAdded - stepKg, stepKg)
+  }
+  return Math.max(0, referenceAdded)
+}
+
+/** Weighted lifts store bodyweight + added weight. */
+function weightedTotal(loadKg: number, index: number, args: StorageArgs): number {
+  return roundToHundredth(args.todayBodyweightKg + directedAddedWeight(loadKg, index, args))
 }
 
 /** Assistance moves opposite to load: more load than last time always means less assistance, and the reverse. */
@@ -58,7 +80,9 @@ function withBackoffAssistance(sets: SetSuggestion[]): SetSuggestion[] {
 
 /** Planned sets from load space back to what the lifter enters: assistance, bodyweight + added, or plain kg. */
 export function toStorageSets(sets: SetSuggestion[], args: StorageArgs): SetSuggestion[] {
-  if (args.kind === 'weighted') return sets.map(set => ({ ...set, weightKg: weightedTotal(set.weightKg, args) }))
+  if (args.kind === 'weighted') {
+    return sets.map((set, index) => ({ ...set, weightKg: weightedTotal(set.weightKg, index, args) }))
+  }
   if (args.kind !== 'assisted') return sets
   const assisted = sets.map((set, index) => ({ ...set, weightKg: directedAssistance(set.weightKg, index, args) }))
   return withBackoffAssistance(assisted)
