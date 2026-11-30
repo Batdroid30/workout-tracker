@@ -1,83 +1,63 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { login, requireTestAccount } from './auth-helpers';
+
+// The card that holds this routine's own heading — not the list card around all of them.
+function routineCard(page: Page, title: string) {
+  return page
+    .getByRole('heading', { level: 3, name: title, exact: true })
+    .locator('xpath=ancestor::div[contains(@class, "card")][1]');
+}
+
+async function openRoutineMenu(page: Page, title: string, item: 'Edit' | 'Delete') {
+  const card = routineCard(page, title);
+  await card.getByRole('button', { name: 'Routine options' }).click();
+  await card.getByRole('button', { name: item }).click();
+}
 
 test.describe('Routines Management', () => {
   requireTestAccount();
 
   test.beforeEach(async ({ page }) => {
     await login(page);
-    await page.goto('/routines');
   });
 
   test('should create, edit, and delete a routine', async ({ page }) => {
-    // 1. Create Routine — navigate directly to create page
+    // A fresh title each run, so a routine left by an earlier failed run can't be picked up.
+    const title = `E2E Routine ${Date.now()}`;
+    const editedTitle = `${title} Edited`;
+
+    // 1. Create
     await page.goto('/routines/create');
+    await expect(page.getByRole('heading', { level: 1, name: 'Build routine' })).toBeVisible({ timeout: 10000 });
 
-    // The h1 in the sticky nav is "Build Routine"
-    await expect(page.locator('h1:has-text("Build Routine")')).toBeVisible({ timeout: 5000 });
-
-    // Clear the default title and fill with our test title
     const titleInput = page.getByPlaceholder('e.g. Push Day, Upper Body');
-    await titleInput.clear();
-    await titleInput.fill('E2E Test Routine');
+    await titleInput.fill(title);
 
-    // Open Add Exercise Modal
-    await page.click('button:has-text("Add Exercise")');
-    await expect(page.getByPlaceholder('Search exercises…')).toBeVisible({ timeout: 5000 });
-
-    // Search and select an exercise — wait for the list to load
-    await page.getByPlaceholder('Search exercises…').fill('Bench Press');
-    const exerciseBtn = page.locator('button').filter({ hasText: 'Bench Press (Barbell)' }).first();
-    await expect(exerciseBtn).toBeVisible({ timeout: 10000 });
-    await exerciseBtn.click();
-
-    // Confirm — button text includes the count, e.g. "Add 1 Exercise →"
-    await page.click('button:has-text("Add 1 Exercise")');
-
-    // Ensure exercise was added to builder (h4 in the card)
+    await page.getByRole('button', { name: 'Add exercise' }).click();
+    const search = page.getByPlaceholder('Search exercises…');
+    await expect(search).toBeVisible({ timeout: 5000 });
+    await search.fill('Bench Press');
+    const exerciseButton = page.locator('button').filter({ hasText: 'Bench Press (Barbell)' }).first();
+    await expect(exerciseButton).toBeVisible({ timeout: 10000 });
+    await exerciseButton.click();
+    await page.getByRole('button', { name: /^Add 1 exercise/ }).click();
     await expect(page.locator('h4').filter({ hasText: /Bench Press/i }).first()).toBeVisible({ timeout: 5000 });
 
-    // Save Routine — Save button in the sticky nav header
-    await page.click('button:has-text("Save")');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page).toHaveURL('/routines', { timeout: 10000 });
+    await expect(routineCard(page, title)).toBeVisible({ timeout: 10000 });
 
-    // Verify the routine card appears — use first() to handle any duplicates from prior runs
-    const routineCard = page.locator('h3:has-text("E2E Test Routine")').first();
-    await expect(routineCard).toBeVisible({ timeout: 5000 });
-
-    // 2. Edit Routine — open the ⋮ overflow menu on the routine card
-    // The RoutineCard has no <a> tag — it uses a MoreVertical menu button
-    const cardContainer = page.locator('div.glass').filter({ hasText: 'E2E Test Routine' }).first();
-    const menuBtn = cardContainer.locator('button[aria-label="Routine options"]');
-    await menuBtn.click();
-
-    // Click "Edit" from the dropdown
-    await page.locator('button:has-text("Edit")').first().click();
-
-    // Should now be on the edit page
-    await expect(page.locator('h1:has-text("Edit Routine")')).toBeVisible({ timeout: 8000 });
-
-    // Change the title
-    const editTitleInput = page.getByPlaceholder('e.g. Push Day, Upper Body');
-    await editTitleInput.clear();
-    await editTitleInput.fill('E2E Test Routine Edited');
-    await page.click('button:has-text("Save")');
-
+    // 2. Edit
+    await openRoutineMenu(page, title, 'Edit');
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit routine' })).toBeVisible({ timeout: 10000 });
+    await page.getByPlaceholder('e.g. Push Day, Upper Body').fill(editedTitle);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page).toHaveURL('/routines', { timeout: 10000 });
-    await expect(page.locator('h3:has-text("E2E Test Routine Edited")').first()).toBeVisible({ timeout: 5000 });
+    await expect(routineCard(page, editedTitle)).toBeVisible({ timeout: 10000 });
 
-    // 3. Delete Routine — open overflow menu on the edited card
-    const editedCard = page.locator('div.glass').filter({ hasText: 'E2E Test Routine Edited' }).first();
-    const editedMenuBtn = editedCard.locator('button[aria-label="Routine options"]');
-    await editedMenuBtn.click();
-
-    // Click "Delete" in the dropdown
-    await page.locator('button:has-text("Delete")').first().click();
-
-    // Confirm the dialog — the dialog uses confirmText: 'Delete'
-    await page.locator('button:has-text("Delete")').last().click();
-
-    await expect(page).toHaveURL('/routines', { timeout: 10000 });
-    await expect(page.locator('h3:has-text("E2E Test Routine Edited")')).not.toBeVisible();
+    // 3. Delete — the confirm dialog's button is also "Delete"
+    await openRoutineMenu(page, editedTitle, 'Delete');
+    await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+    await expect(routineCard(page, editedTitle)).toHaveCount(0, { timeout: 10000 });
   });
 });

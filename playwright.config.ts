@@ -1,4 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import * as dotenv from 'dotenv';
+
+// The e2e account's login (E2E_EMAIL / E2E_PASSWORD), written by
+// scripts/create-e2e-user.ts. Git-ignored; values already in the environment win.
+dotenv.config({ path: '.env.e2e.local', quiet: true });
 
 /**
  * See https://playwright.dev/docs/test-configuration.
