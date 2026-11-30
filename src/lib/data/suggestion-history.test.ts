@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DatabaseError } from '@/lib/errors'
+import { localDateString } from '@/lib/time'
 
 const mocks = vi.hoisted(() => ({
   userId: 'user-1' as string | null,
@@ -177,12 +178,17 @@ describe('fetchTodayReadinessAverage', () => {
     expect(await fetchTodayReadinessAverage()).toBeNull()
   })
 
-  it('averages the three scores for today (UTC)', async () => {
-    mocks.result = { data: { sleep_score: 2, soreness_score: 3, energy_score: 4 }, error: null }
-    expect(await fetchTodayReadinessAverage()).toBe(3)
-    const today = new Date().toISOString().split('T')[0]
-    expect(mocks.calls).toContainEqual(['eq', ['user_id', 'user-1']])
-    expect(mocks.calls).toContainEqual(['eq', ['logged_at', today]])
+  it("averages the three scores for the phone's local today", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-29T06:00:00Z'))
+    try {
+      mocks.result = { data: { sleep_score: 2, soreness_score: 3, energy_score: 4 }, error: null }
+      expect(await fetchTodayReadinessAverage()).toBe(3)
+      expect(mocks.calls).toContainEqual(['eq', ['user_id', 'user-1']])
+      expect(mocks.calls).toContainEqual(['eq', ['logged_at', localDateString(new Date())]])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('throws DatabaseError on query error', async () => {

@@ -1,13 +1,14 @@
 import { cache } from 'react'
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { DatabaseError } from '@/lib/errors'
+import { shiftDateString } from '@/lib/time'
+import { getLifterToday } from '@/lib/time-zone'
 import type { ReadinessLog } from '@/types/database'
 
 export const getTodayReadiness = cache(async (userId: string): Promise<ReadinessLog | null> => {
   const supabase = await getSupabaseServer()
-  
-  // Get current date string in YYYY-MM-DD
-  const today = new Date().toISOString().split('T')[0]
+  // The lifter's calendar day, so an early-morning check-in counts for today, not UTC's yesterday.
+  const today = await getLifterToday()
 
   const { data, error } = await supabase
     .from('readiness_logs')
@@ -26,10 +27,7 @@ export const getTodayReadiness = cache(async (userId: string): Promise<Readiness
 
 export const getRecentReadinessLogs = cache(async (userId: string, days: number = 7): Promise<ReadinessLog[]> => {
   const supabase = await getSupabaseServer()
-  
-  const since = new Date()
-  since.setDate(since.getDate() - days)
-  const sinceDateStr = since.toISOString().split('T')[0]
+  const sinceDateStr = shiftDateString(await getLifterToday(), -days)
 
   const { data, error } = await supabase
     .from('readiness_logs')
@@ -51,8 +49,8 @@ export async function saveReadiness(
   data: { sleep_score: number; soreness_score: number; energy_score: number }, 
 ): Promise<ReadinessLog> {
   const supabase = await getSupabaseServer()
-
-  const today = new Date().toISOString().split('T')[0]
+  // Saved under the lifter's calendar day — the same day Home and the workout screen read back.
+  const today = await getLifterToday()
 
   const { data: result, error } = await supabase
     .from('readiness_logs')
