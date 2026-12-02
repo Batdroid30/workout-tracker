@@ -28,7 +28,7 @@ describe('WorkoutBar', () => {
   beforeEach(() => {
     pathname = '/dashboard'
     running = {
-      id: null, title: 'Push A', started_at: new Date(STARTED), openExerciseId: null, rest: null,
+      id: null, client_id: 'session-1', title: 'Push A', started_at: new Date(STARTED), openExerciseId: null, rest: null,
       exercises: [exercise('a', true), exercise('b', true), exercise('c', false), exercise('d', false)],
     }
   })

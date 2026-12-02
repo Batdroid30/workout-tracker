@@ -628,6 +628,7 @@ export type Database = {
       workouts: {
         Row: {
           bodyweight_kg: number | null
+          client_id: string | null
           completed_at: string | null
           created_at: string | null
           duration_seconds: number | null
@@ -642,6 +643,7 @@ export type Database = {
         }
         Insert: {
           bodyweight_kg?: number | null
+          client_id?: string | null
           completed_at?: string | null
           created_at?: string | null
           duration_seconds?: number | null
@@ -656,6 +658,7 @@ export type Database = {
         }
         Update: {
           bodyweight_kg?: number | null
+          client_id?: string | null
           completed_at?: string | null
           created_at?: string | null
           duration_seconds?: number | null
@@ -686,6 +689,10 @@ export type Database = {
       save_tracked_lifts: {
         Args: { p_exercise_ids: string[] }
         Returns: undefined
+      }
+      save_workout: {
+        Args: { p_user_id: string; p_workout: Json; p_exercises: Json }
+        Returns: Json
       }
       get_workout_totals: {
         Args: { p_user_id: string }

@@ -18,8 +18,8 @@ export function newClientId(): string {
 }
 
 // Fills in what only the phone tracks for a brand-new session.
-export function newSession(workout: Omit<ActiveWorkout, 'openExerciseId' | 'rest'>): ActiveWorkout {
-  return { ...workout, openExerciseId: firstOpenExerciseId(workout.exercises), rest: null }
+export function newSession(workout: Omit<ActiveWorkout, 'client_id' | 'openExerciseId' | 'rest'>): ActiveWorkout {
+  return { ...workout, client_id: newClientId(), openExerciseId: firstOpenExerciseId(workout.exercises), rest: null }
 }
 
 // ─── Blocks (what a drag moves) ──────────────────────────────────────────────
@@ -110,7 +110,10 @@ export function finishSituation(workout: ActiveWorkout): FinishSituation {
   return count > 0 ? { kind: 'unticked', count } : { kind: 'ready' }
 }
 
-export type FinishPayload = Omit<ActiveWorkout, 'openExerciseId' | 'rest' | 'exercises'> & {
+// client_id is optional because a session saved by an older version of the
+// app may reach the server without one; it then saves without retry protection.
+export type FinishPayload = Omit<ActiveWorkout, 'client_id' | 'openExerciseId' | 'rest' | 'exercises'> & {
+  client_id?: string
   exercises: Omit<ActiveExercise, 'clientId'>[]
 }
 
@@ -163,6 +166,7 @@ const ActiveExerciseSchema = z.object({
 
 const ActiveWorkoutSchema = z.object({
   id: z.string().nullable().catch(null),
+  client_id: z.string().min(1).max(100).optional(),
   title: z.string(),
   started_at: z.union([z.string(), z.date()]).transform(value => new Date(value)),
   exercises: z.array(ActiveExerciseSchema),
@@ -201,7 +205,7 @@ export interface PersistedSession {
 }
 
 // Version 0 had no clientId, open card or rest timer, and stored started_at
-// as a string. A saved session that can't be read is dropped, never thrown.
+// as a string. Version 1 had no client_id on the workout. A saved session that can't be read is dropped, never thrown.
 export function migrateActiveWorkout(persisted: unknown, _fromVersion: number): PersistedSession {
   const root = PersistedSchema.safeParse(persisted)
   if (!root.success) return { activeWorkout: null, userBodyweight: null, bodyweightLogged: null }
@@ -213,6 +217,6 @@ export function migrateActiveWorkout(persisted: unknown, _fromVersion: number): 
   const exercises: ActiveExercise[] = workout.data.exercises.map(entry => ({ ...entry, clientId: entry.clientId ?? newClientId() }))
   return {
     ...base,
-    activeWorkout: { ...workout.data, exercises, openExerciseId: firstOpenExerciseId(exercises), rest: null },
+    activeWorkout: { ...workout.data, client_id: workout.data.client_id ?? newClientId(), exercises, openExerciseId: firstOpenExerciseId(exercises), rest: null },
   }
 }
