@@ -15,6 +15,7 @@ import {
 import { Button, Input, ToggleChip, getButtonClassName } from '@/components/ui'
 import { useDialog } from '@/providers/DialogProvider'
 import { resizeImageToDataUrl } from '@/lib/image/resize-image'
+import { useWorkoutStore } from '@/store/workout.store'
 
 interface ProfileFormProps {
   profile: Profile | null
@@ -115,6 +116,22 @@ export function ProfileForm({ profile, userEmail }: ProfileFormProps) {
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel | null>(profile?.experience_level ?? null)
   const [savingField,     setSavingField]     = useState<string | null>(null)
   const [lastSavedField,  setLastSavedField]  = useState<string | null>(null)
+
+  // Logging out hands the device to whoever signs in next, so the workout in
+  // progress must go with this account rather than stay behind for theirs.
+  const handleLogout = async () => {
+    if (useWorkoutStore.getState().activeWorkout) {
+      const confirmed = await dialog.confirm({
+        title:       'Log out mid-workout?',
+        description: 'The workout in progress hasn’t been saved and will be lost.',
+        danger:       true,
+        confirmText: 'Log out',
+      })
+      if (!confirmed) return
+    }
+    useWorkoutStore.getState().leaveAccount()
+    await logoutAction()
+  }
 
   // ── Personal info handlers ────────────────────────────────────────────────
 
@@ -369,7 +386,7 @@ export function ProfileForm({ profile, userEmail }: ProfileFormProps) {
         <Button
           type="button"
           variant="destructive"
-          onClick={() => logoutAction()}
+          onClick={handleLogout}
           leadingIcon={<LogOut className="w-4 h-4" />}
         >
           Log out

@@ -8,6 +8,8 @@ interface WorkoutStore {
   userBodyweight: number | null
   /** false when no bodyweight has ever been logged and 75 kg is being assumed; null until known */
   bodyweightLogged: boolean | null
+  /** The account last signed in on this device; null after logout or before this was recorded */
+  ownerUserId: string | null
 
   // Actions
   startWorkout: (title?: string) => void
@@ -37,6 +39,8 @@ interface WorkoutStore {
   discardWorkout: () => void
   setUserBodyweight: (weight: number | null) => void
   setBodyweightLogged: (logged: boolean) => void
+  claimForAccount: (userId: string) => void
+  leaveAccount: () => void
 }
 
 export const useWorkoutStore = create<WorkoutStore>()(
@@ -45,6 +49,7 @@ export const useWorkoutStore = create<WorkoutStore>()(
       activeWorkout: null,
       userBodyweight: null,
       bodyweightLogged: null,
+      ownerUserId: null,
 
       startWorkout: (title = 'Workout') => set({
         activeWorkout: newSession({ id: null, title, started_at: new Date(), exercises: [] }),
@@ -367,6 +372,17 @@ export const useWorkoutStore = create<WorkoutStore>()(
   discardWorkout: () => set({ activeWorkout: null }),
   setUserBodyweight: (weight) => set({ userBodyweight: weight }),
   setBodyweightLogged: (logged) => set({ bodyweightLogged: logged }),
+
+  // The workout and bodyweight on this device belong to whoever was signed in.
+  // A different account must not see them or save them under its own name.
+  // With no owner recorded (logged out, or saved before owners were
+  // recorded) there is nothing to compare, so the workout is kept.
+  claimForAccount: (userId) => set((state) => {
+    if (state.ownerUserId === null || state.ownerUserId === userId) return { ownerUserId: userId }
+    return { ownerUserId: userId, activeWorkout: null, userBodyweight: null, bodyweightLogged: null }
+  }),
+
+  leaveAccount: () => set({ ownerUserId: null, activeWorkout: null, userBodyweight: null, bodyweightLogged: null }),
 }),
     { name: 'active-workout', version: 2, migrate: migrateActiveWorkout }     // localStorage key
   )
