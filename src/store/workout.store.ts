@@ -368,6 +368,6 @@ export const useWorkoutStore = create<WorkoutStore>()(
   setUserBodyweight: (weight) => set({ userBodyweight: weight }),
   setBodyweightLogged: (logged) => set({ bodyweightLogged: logged }),
 }),
-    { name: 'active-workout', version: 1, migrate: migrateActiveWorkout }     // localStorage key
+    { name: 'active-workout', version: 2, migrate: migrateActiveWorkout }     // localStorage key
   )
 )

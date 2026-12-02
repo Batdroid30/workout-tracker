@@ -164,6 +164,7 @@ export interface ActiveExercise {
 
 export interface ActiveWorkout {
   id: string | null             // null until first set is saved
+  client_id: string             // same on every save attempt, so a retried Finish saves the session once
   title: string
   started_at: Date
   exercises: ActiveExercise[]

@@ -73,6 +73,7 @@ describe('Workout Store', () => {
     useWorkoutStore.setState({
       activeWorkout: {
         id: null,
+        client_id: 'session-1',
         title: 'Workout',
         started_at: new Date(),
         openExerciseId: null,

@@ -6,6 +6,8 @@ import {
   firstOpenExerciseId,
   migrateActiveWorkout,
   moveBlock,
+  newSession,
+  parseFinishPayload,
   restLabelAfter,
   toFinishPayload,
   workoutProgress,
@@ -79,7 +81,7 @@ describe('workoutProgress', () => {
   it('counts exercises with every working set ticked', () => {
     const done = { sets: [set({ completed: true })] }
     const workout: ActiveWorkout = {
-      id: null, title: 'Push A', started_at: new Date(), openExerciseId: null, rest: null,
+      id: null, client_id: 'session-1', title: 'Push A', started_at: new Date(), openExerciseId: null, rest: null,
       exercises: [exercise('A', done), exercise('B', done), exercise('C', done), exercise('D'), exercise('E')],
     }
     expect(workoutProgress(workout)).toEqual({ done: 3, total: 5 })
@@ -139,6 +141,16 @@ describe('migrateActiveWorkout', () => {
     expect(migratedSet).toMatchObject({ rpe_source: 'prompt', suggested_weight_kg: 30, suggested_reps: 8 })
   })
 
+  it('gives a session from an older version a save id', () => {
+    const clientId = migrateActiveWorkout(v0, 0).activeWorkout?.client_id
+    expect(clientId?.length).toBeGreaterThan(0)
+  })
+
+  it('keeps the save id a session already has', () => {
+    const withId = { ...v0, activeWorkout: { ...v0.activeWorkout, client_id: 'session-1' } }
+    expect(migrateActiveWorkout(withId, 1).activeWorkout?.client_id).toBe('session-1')
+  })
+
   it('keeps no workout as no workout', () => {
     expect(migrateActiveWorkout({ activeWorkout: null, userBodyweight: null, bodyweightLogged: null }, 0).activeWorkout).toBeNull()
   })
@@ -152,12 +164,25 @@ describe('migrateActiveWorkout', () => {
 describe('toFinishPayload', () => {
   it('leaves out what only the phone needs', () => {
     const payload = toFinishPayload({
-      id: null, title: 'Push A', started_at: new Date(), openExerciseId: 'A',
+      id: null, client_id: 'session-1', title: 'Push A', started_at: new Date(), openExerciseId: 'A',
       rest: { endsAt: 1, totalSeconds: 90, nextLabel: null }, exercises: [exercise('A')],
     })
     expect(payload).not.toHaveProperty('openExerciseId')
     expect(payload).not.toHaveProperty('rest')
     expect(payload.exercises[0]).not.toHaveProperty('clientId')
+  })
+
+  it('keeps the save id so a retry saves the same session', () => {
+    const payload = toFinishPayload(newSession({ id: null, title: 'Push A', started_at: new Date(), exercises: [] }))
+    expect(payload.client_id?.length).toBeGreaterThan(0)
+    expect(parseFinishPayload(payload)?.client_id).toBe(payload.client_id)
+  })
+})
+
+describe('newSession', () => {
+  it('gives every session its own save id', () => {
+    const start = { id: null, client_id: 'session-1', title: 'Push A', started_at: new Date(), exercises: [] }
+    expect(newSession(start).client_id).not.toBe(newSession(start).client_id)
   })
 })
 
@@ -181,7 +206,7 @@ describe('restLabelAfter', () => {
 
 describe('finishSituation', () => {
   const workout = (exercises: ActiveExercise[]): ActiveWorkout => ({
-    id: null, title: 'Push A', started_at: new Date(), openExerciseId: null, rest: null, exercises,
+    id: null, client_id: 'session-1', title: 'Push A', started_at: new Date(), openExerciseId: null, rest: null, exercises,
   })
 
   it('knows when nothing has been added', () => {
@@ -201,7 +226,7 @@ describe('finishSituation', () => {
 describe('finishSituation with nothing done', () => {
   it('treats exercises with nothing logged as an empty workout', () => {
     const untouched = exercise('A', { sets: [set({ weight_kg: 0, reps: 0 })] })
-    expect(finishSituation({ id: null, title: 'Push A', started_at: new Date(), openExerciseId: null, rest: null, exercises: [untouched] }))
+    expect(finishSituation({ id: null, client_id: 'session-1', title: 'Push A', started_at: new Date(), openExerciseId: null, rest: null, exercises: [untouched] }))
       .toEqual({ kind: 'empty' })
   })
 })

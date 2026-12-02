@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import { z } from 'zod'
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { DatabaseError } from '@/lib/errors'
 import { calculate1RM } from '@/lib/algorithms'
@@ -275,103 +276,85 @@ export interface SavedSetForPR {
   set_number: number
 }
 
-export function isDeletedRoutineError(error: { code?: string; message: string }): boolean {
-  return error.code === '23503' && error.message.includes('routine_id')
-}
-
 export interface WorkoutWeek {
   weekType: WeekKind | null
   isDeload: boolean | null
 }
 
-export async function saveActiveWorkout(userId: string, workout: FinishPayload, week: WorkoutWeek) {
-  const supabase = await getSupabaseServer()
+const SavedWorkoutSchema = z.object({
+  workout_id: z.string(),
+  started_at: z.string(),
+  already_saved: z.boolean(),
+  sets: z.array(z.object({
+    id: z.string(),
+    exercise_id: z.string(),
+    weight_kg: z.number(),
+    reps: z.number(),
+    is_warmup: z.boolean(),
+    set_number: z.number(),
+  })),
+})
 
+function toWorkoutRow(workout: FinishPayload, week: WorkoutWeek) {
   // workout.started_at is a Date in the active-workout store; the DB column
-  // is a timestamptz expecting an ISO string. Normalise here, in one place,
-  // so the rest of the function can share the same value.
-  const startedAtIso = workout.started_at instanceof Date
-    ? workout.started_at.toISOString()
-    : new Date(workout.started_at).toISOString()
-
-  const workoutRow = {
-    user_id: userId,
+  // is a timestamptz expecting an ISO string.
+  const startedAt = new Date(workout.started_at)
+  return {
+    client_id: workout.client_id ?? null,
     title: workout.title,
-    started_at: startedAtIso,
+    started_at: startedAt.toISOString(),
     completed_at: new Date().toISOString(),
     bodyweight_kg: workout.bodyweight_kg ?? null,
     routine_id: workout.routine_id ?? null,
     week_type: week.weekType,
     is_deload: week.isDeload,
-    duration_seconds: Math.floor(
-      (Date.now() - new Date(startedAtIso).getTime()) / 1000,
-    ),
+    duration_seconds: Math.floor((Date.now() - startedAt.getTime()) / 1000),
   }
-  const insertWorkout = (row: typeof workoutRow) =>
-    supabase.from('workouts').insert(row).select().single()
+}
 
-  let { data: workoutData, error: workoutErr } = await insertWorkout(workoutRow)
-  // The routine was deleted mid-session: keep the workout, drop the link.
-  if (workoutErr && isDeletedRoutineError(workoutErr)) {
-    ;({ data: workoutData, error: workoutErr } = await insertWorkout({ ...workoutRow, routine_id: null }))
-  }
+function toExerciseRows(workout: FinishPayload) {
+  return workout.exercises.map(entry => ({
+    exercise_id: entry.exercise.id,
+    superset_group: entry.superset_group ?? null,
+    sets: entry.sets.filter(set => set.completed).map(set => ({
+      weight_kg: set.weight_kg,
+      reps: set.reps,
+      rpe: set.rpe,
+      is_warmup: set.is_warmup,
+      rpe_source: set.rpe_source ?? null,
+      suggested_weight_kg: set.suggested_weight_kg ?? null,
+      suggested_reps: set.suggested_reps ?? null,
+    })),
+  }))
+}
 
-  if (workoutErr || !workoutData) throw new DatabaseError('Failed to create workout record', workoutErr)
+// One database call, so the workout is saved completely or not at all. The
+// session's client_id makes a retry return the copy already saved instead of
+// adding a second one (see migration 20261201120000_save_workout_once.sql).
+export async function saveActiveWorkout(userId: string, workout: FinishPayload, week: WorkoutWeek) {
+  const supabase = await getSupabaseServer()
+  const { data, error } = await supabase.rpc('save_workout', {
+    p_user_id: userId,
+    p_workout: toWorkoutRow(workout, week),
+    p_exercises: toExerciseRows(workout),
+  })
+  if (error) throw new DatabaseError('Failed to save workout', error)
 
-  const savedSets: SavedSetForPR[] = []
+  const saved = SavedWorkoutSchema.safeParse(data)
+  if (!saved.success) throw new DatabaseError('Unexpected reply when saving workout', saved.error)
 
-  for (const [exerciseIndex, ex] of workout.exercises.entries()) {
-    const { data: weData, error: weErr } = await supabase
-      .from('workout_exercises')
-      .insert({
-        workout_id:      workoutData.id,
-        exercise_id:     ex.exercise.id,
-        order_index:     exerciseIndex,
-        superset_group:  ex.superset_group ?? null,
-      })
-      .select()
-      .single()
+  const exerciseNames = new Map(workout.exercises.map(entry => [entry.exercise.id, entry.exercise.name]))
+  const savedSets: SavedSetForPR[] = saved.data.sets.map(set => ({
+    id: set.id,
+    exerciseId: set.exercise_id,
+    exerciseName: exerciseNames.get(set.exercise_id) ?? '',
+    weight_kg: set.weight_kg,
+    reps: set.reps,
+    is_warmup: set.is_warmup,
+    set_number: set.set_number,
+  }))
 
-    if (weErr) throw new DatabaseError('Failed to create workout exercise', weErr)
-
-    const completedSets = ex.sets.filter(s => s.completed)
-    if (completedSets.length > 0) {
-      const { data: setsData, error: setsErr } = await supabase
-        .from('sets')
-        .insert(
-          completedSets.map((s, setIndex: number) => ({
-            workout_exercise_id: weData.id,
-            set_number: setIndex + 1,
-            weight_kg: s.weight_kg,
-            reps: s.reps,
-            rpe: s.rpe,
-            is_warmup: s.is_warmup,
-            rpe_source: s.rpe_source ?? null,
-            suggested_weight_kg: s.suggested_weight_kg ?? null,
-            suggested_reps: s.suggested_reps ?? null,
-            completed_at: new Date().toISOString(),
-          })),
-        )
-        .select('id, weight_kg, reps, is_warmup, set_number')
-
-      if (setsErr) throw new DatabaseError('Failed to insert sets', setsErr)
-
-      for (const dbSet of setsData ?? []) {
-        savedSets.push({
-          id: dbSet.id,
-          exerciseId: ex.exercise.id,
-          exerciseName: ex.exercise.name,
-          weight_kg: dbSet.weight_kg,
-          reps: dbSet.reps,
-          // Column is nullable; treat null as false (the default for working sets).
-          is_warmup: dbSet.is_warmup ?? false,
-          set_number: dbSet.set_number,
-        })
-      }
-    }
-  }
-
-  return { workout: workoutData, savedSets }
+  return { workout: { id: saved.data.workout_id, started_at: saved.data.started_at }, savedSets }
 }
 
 export async function deleteWorkout(workoutId: string, userId: string): Promise<void> {
