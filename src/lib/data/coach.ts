@@ -69,26 +69,6 @@ export const getConversationMessages = cache(async (
   return (data ?? []) as CoachMessage[]
 })
 
-export const getDailyUsageCount = cache(async (
-  userId: string,
-): Promise<number> => {
-  const supabase = await getSupabaseServer()
-
-  const startOfDay = new Date()
-  startOfDay.setUTCHours(0, 0, 0, 0)
-
-  const { count, error } = await (supabase.from('coach_usage' as any) as any)
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .gte('created_at', startOfDay.toISOString())
-
-  if (error) {
-    throw new DatabaseError(`Failed to check daily coach usage: ${error.message}`, error)
-  }
-
-  return count ?? 0
-})
-
 // ── Write operations (uncached) ───────────────────────────────────────────────
 
 export async function createConversation(
@@ -263,22 +243,40 @@ export async function updateMessageProposal(
   }
 }
 
-export async function recordCoachUsage(
+// Counting today's messages and recording the new one happen in a single
+// locked database call, so messages sent at the same moment can't all pass
+// the limit (see migration 20261202120000_coach_limit_atomic.sql).
+export async function claimCoachMessageSlot(
   userId: string,
+  timeZone: string,
+  dailyLimit: number,
+): Promise<string | null> {
+  const supabase = await getSupabaseServer()
+  const { data, error } = await supabase.rpc('claim_coach_message', {
+    p_user_id: userId,
+    p_time_zone: timeZone,
+    p_daily_limit: dailyLimit,
+  })
+
+  if (error) {
+    throw new DatabaseError(`Failed to check daily coach usage: ${error.message}`, error)
+  }
+  return data ?? null
+}
+
+export async function recordCoachTokens(
+  usageId: string,
   tokensIn: number,
   tokensOut: number,
 ): Promise<void> {
   const supabase = await getSupabaseServer()
-
-  const { error } = await (supabase.from('coach_usage' as any) as any)
-    .insert({
-      user_id: userId,
-      tokens_in: tokensIn,
-      tokens_out: tokensOut,
-    })
+  const { error } = await supabase.rpc('record_coach_tokens', {
+    p_usage_id: usageId,
+    p_tokens_in: tokensIn,
+    p_tokens_out: tokensOut,
+  })
 
   if (error) {
-    // Non-blocking error: log rather than failing the message stream
-    console.error('Failed to record coach usage:', error.message)
+    throw new DatabaseError(`Failed to record coach usage: ${error.message}`, error)
   }
 }

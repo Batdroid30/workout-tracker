@@ -3,7 +3,7 @@ import { z } from 'zod'
 import Anthropic from '@anthropic-ai/sdk'
 import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { getSupabaseServer } from '@/lib/supabase/server'
-import { checkCoachRateLimit } from '@/lib/coach/rate-limiter'
+import { claimCoachMessage } from '@/lib/coach/rate-limiter'
 import { buildUserTrainingContext, buildCompactContext, isComplexQuery } from '@/lib/coach/context'
 import { getCachedContext, setCachedContext } from '@/lib/coach/context-cache'
 import { buildSystemBlocks } from '@/lib/coach/system-prompt'
@@ -17,7 +17,7 @@ import {
   getConversationById,
   getConversationMessages,
   saveCoachMessage,
-  recordCoachUsage,
+  recordCoachTokens,
 } from '@/lib/data/coach'
 import type { CoachMessageMetadata, CoachStreamEvent } from '@/types/coach'
 
@@ -109,9 +109,10 @@ export async function POST(req: Request) {
 
     const { message, conversationId: requestedConvId } = parseResult.data
 
-    // Check rate limit
-    const rateLimit = await checkCoachRateLimit(user.id)
-    if (!rateLimit.allowed) {
+    // Counted before the coach is called, so a message that fails part-way
+    // still uses up one of the day's messages.
+    const usageId = await claimCoachMessage(user.id)
+    if (!usageId) {
       return Response.json(
         { error: 'Daily message limit reached (10 messages/day). Resets at midnight.' },
         { status: 429 }
@@ -244,8 +245,9 @@ export async function POST(req: Request) {
             },
           })
 
-          // Track usage asynchronously
-          recordCoachUsage(user.id, usage.input, usage.output).catch(() => {})
+          recordCoachTokens(usageId, usage.input, usage.output).catch(error => {
+            console.error('Failed to record coach tokens', usageId, error)
+          })
 
           sender.send(
             sseEvent({
