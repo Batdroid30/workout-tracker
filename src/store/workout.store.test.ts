@@ -159,3 +159,46 @@ describe('copying a past workout', () => {
     expect(copiedSet?.rpe_source ?? null).toBeNull()
   })
 })
+
+describe('which account the device belongs to', () => {
+  beforeEach(() => {
+    useWorkoutStore.setState({ activeWorkout: null, userBodyweight: null, bodyweightLogged: null, ownerUserId: null })
+  })
+
+  const startAs = (userId: string) => {
+    useWorkoutStore.getState().claimForAccount(userId)
+    useWorkoutStore.getState().startWorkout('Push A')
+    useWorkoutStore.setState({ userBodyweight: 82, bodyweightLogged: true })
+  }
+
+  it('keeps the workout when the same account comes back', () => {
+    startAs('user-a')
+    useWorkoutStore.getState().claimForAccount('user-a')
+    expect(useWorkoutStore.getState().activeWorkout?.title).toBe('Push A')
+  })
+
+  it('drops the workout and bodyweight when a different account signs in', () => {
+    startAs('user-a')
+    useWorkoutStore.getState().claimForAccount('user-b')
+    const state = useWorkoutStore.getState()
+    expect(state.activeWorkout).toBeNull()
+    expect(state.userBodyweight).toBeNull()
+    expect(state.bodyweightLogged).toBeNull()
+    expect(state.ownerUserId).toBe('user-b')
+  })
+
+  it('keeps a workout saved before accounts were recorded', () => {
+    useWorkoutStore.getState().startWorkout('Push A')
+    useWorkoutStore.getState().claimForAccount('user-a')
+    expect(useWorkoutStore.getState().activeWorkout?.title).toBe('Push A')
+  })
+
+  it('leaves nothing behind for the next account on logout', () => {
+    startAs('user-a')
+    useWorkoutStore.getState().leaveAccount()
+    const state = useWorkoutStore.getState()
+    expect(state.activeWorkout).toBeNull()
+    expect(state.userBodyweight).toBeNull()
+    expect(state.ownerUserId).toBeNull()
+  })
+})
