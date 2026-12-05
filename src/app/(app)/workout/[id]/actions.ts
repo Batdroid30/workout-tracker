@@ -3,6 +3,25 @@
 import { requireAuth } from '@/lib/auth'
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { revalidateAll } from '@/lib/cache'
+import { rebuildPersonalRecords } from '@/lib/data/personal-records'
+
+const PR_REBUILD_FAILED_MESSAGE = 'Saved, but your personal records could not be updated.'
+
+interface HistoryEditResult {
+  prError?: string
+}
+
+// The edit has already been saved, so a PR problem is reported as a warning
+// rather than an error: the change itself must not look like it failed.
+async function rebuildRecordsAfterEdit(userId: string): Promise<HistoryEditResult> {
+  try {
+    await rebuildPersonalRecords(userId)
+    return {}
+  } catch (error: unknown) {
+    console.error('PR rebuild failed after editing workout history', error)
+    return { prError: PR_REBUILD_FAILED_MESSAGE }
+  }
+}
 
 export async function updateWorkoutMetaAction(
   workoutId: string,
@@ -29,7 +48,7 @@ export async function updateHistoricalSetAction(
   setId: string,
   weight_kg: number,
   reps: number,
-) {
+): Promise<HistoryEditResult> {
   const { userId, session } = await requireAuth()
   const token    = (session as any).supabaseAccessToken
   const supabase = await getSupabaseServer()
@@ -54,10 +73,12 @@ export async function updateHistoricalSetAction(
 
   if (error) throw new Error(error.message)
 
+  const result = await rebuildRecordsAfterEdit(userId)
   revalidateAll()
+  return result
 }
 
-export async function deleteHistoricalExerciseAction(workoutExerciseId: string) {
+export async function deleteHistoricalExerciseAction(workoutExerciseId: string): Promise<HistoryEditResult> {
   const { userId, session } = await requireAuth()
   const token    = (session as any).supabaseAccessToken
   const supabase = await getSupabaseServer()
@@ -78,5 +99,7 @@ export async function deleteHistoricalExerciseAction(workoutExerciseId: string) 
 
   if (error) throw new Error(error.message)
 
+  const result = await rebuildRecordsAfterEdit(userId)
   revalidateAll()
+  return result
 }

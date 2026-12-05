@@ -23,8 +23,9 @@ export function DeleteHistoricalExerciseButton({ workoutExerciseId, workoutId }:
 
     startTransition(async () => {
       try {
-        await deleteHistoricalExerciseAction(workoutExerciseId)
+        const { prError } = await deleteHistoricalExerciseAction(workoutExerciseId)
         router.refresh()
+        if (prError) dialog.alert({ title: 'Exercise removed', description: prError })
       } catch (err: unknown) {
         dialog.alert({ title: 'Error', description: err instanceof Error ? err.message : 'An unexpected error occurred.' })
       }
