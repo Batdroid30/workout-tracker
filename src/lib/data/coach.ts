@@ -262,6 +262,17 @@ export async function claimCoachMessageSlot(
   return data ?? null
 }
 
+// Gives back a message whose reply failed, so it doesn't count against the
+// limit (see migration 20261205120100_coach_release_message.sql).
+export async function releaseCoachMessage(usageId: string): Promise<void> {
+  const supabase = await getSupabaseServer()
+  const { error } = await supabase.rpc('release_coach_message', { p_usage_id: usageId })
+
+  if (error) {
+    throw new DatabaseError(`Failed to release coach usage: ${error.message}`, error)
+  }
+}
+
 export async function recordCoachTokens(
   usageId: string,
   tokensIn: number,

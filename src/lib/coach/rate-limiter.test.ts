@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ getSupabaseServer: vi.fn(), rpc: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({ getSupabaseServer: mocks.getSupabaseServer }))
 
 import { claimCoachMessage, DAILY_MESSAGE_LIMIT } from './rate-limiter'
-import { recordCoachTokens } from '@/lib/data/coach'
+import { recordCoachTokens, releaseCoachMessage } from '@/lib/data/coach'
 import { DatabaseError } from '@/lib/errors'
 
 describe('claimCoachMessage', () => {
@@ -50,5 +50,23 @@ describe('recordCoachTokens', () => {
   it('throws a DatabaseError when recording fails', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
     await expect(recordCoachTokens('usage-1', 1, 1)).rejects.toBeInstanceOf(DatabaseError)
+  })
+})
+
+describe('releaseCoachMessage', () => {
+  beforeEach(() => {
+    mocks.rpc.mockReset()
+    mocks.getSupabaseServer.mockResolvedValue({ rpc: mocks.rpc })
+  })
+
+  it('gives back the message a failed reply claimed', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: null })
+    await releaseCoachMessage('usage-1')
+    expect(mocks.rpc).toHaveBeenCalledWith('release_coach_message', { p_usage_id: 'usage-1' })
+  })
+
+  it('throws a DatabaseError when releasing fails', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
+    await expect(releaseCoachMessage('usage-1')).rejects.toBeInstanceOf(DatabaseError)
   })
 })
