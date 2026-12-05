@@ -114,7 +114,7 @@ export async function POST(req: Request) {
     const usageId = await claimCoachMessage(user.id)
     if (!usageId) {
       return Response.json(
-        { error: 'Daily message limit reached (10 messages/day). Resets at midnight.' },
+        { error: 'Message limit reached (10 messages in 24 hours). Try again later.' },
         { status: 429 }
       )
     }

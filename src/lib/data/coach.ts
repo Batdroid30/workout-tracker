@@ -243,18 +243,16 @@ export async function updateMessageProposal(
   }
 }
 
-// Counting today's messages and recording the new one happen in a single
-// locked database call, so messages sent at the same moment can't all pass
-// the limit (see migration 20261202120000_coach_limit_atomic.sql).
+// Counting the last 24 hours of messages and recording the new one happen in
+// a single locked database call, so messages sent at the same moment can't
+// all pass the limit (see migration 20261205120000_coach_limit_rolling.sql).
 export async function claimCoachMessageSlot(
   userId: string,
-  timeZone: string,
   dailyLimit: number,
 ): Promise<string | null> {
   const supabase = await getSupabaseServer()
   const { data, error } = await supabase.rpc('claim_coach_message', {
     p_user_id: userId,
-    p_time_zone: timeZone,
     p_daily_limit: dailyLimit,
   })
 
