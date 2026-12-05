@@ -14,6 +14,11 @@ const IMPORT_PHASES = [
   { threshold: 100, message: 'Finalizing...'           },
 ]
 
+// Matches serverActions.bodySizeLimit in next.config.mjs. A bigger file is
+// rejected before the action runs, so it is stopped here with a clear reason.
+const MAX_IMPORT_BYTES = 4 * 1024 * 1024
+const FILE_TOO_LARGE_MESSAGE = 'This file is over 4 MB, the most we can import at once.'
+
 export default function ImportPage() {
   const [file,          setFile]          = useState<File | null>(null)
   const [isUploading,   setIsUploading]   = useState(false)
@@ -47,6 +52,10 @@ export default function ImportPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!file) return
+    if (file.size > MAX_IMPORT_BYTES) {
+      setResult({ success: false, error: FILE_TOO_LARGE_MESSAGE })
+      return
+    }
 
     setProgress(0)
     setIsUploading(true)
@@ -108,7 +117,7 @@ export default function ImportPage() {
                   <p className="mb-2 text-sm font-medium text-secondary">
                     <span className="text-primary underline">Click to upload</span> or drag and drop
                   </p>
-                  <p className="t-label">Hevy CSV export file</p>
+                  <p className="t-label">Hevy CSV export file, up to 4 MB</p>
                 </div>
                 <input
                   id="csv-upload"
