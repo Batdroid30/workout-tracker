@@ -6,7 +6,6 @@ import { requireAuth } from '@/lib/auth'
 import { revalidateAll } from '@/lib/cache'
 import { insertCustomExercise } from '@/lib/data/exercises'
 import { MUSCLE_GROUP_VALUES, MOVEMENT_PATTERN_VALUES } from '@/lib/exercise-values'
-import type { MuscleGroup, MovementPattern } from '@/types/database'
 
 // ── Shared validation data ────────────────────────────────────────────────────
 
@@ -20,17 +19,23 @@ const CreateExerciseSchema = z.object({
 
 // ── Actions ───────────────────────────────────────────────────────────────────
 
-interface UpdateExerciseMetaParams {
-  muscle_group?: MuscleGroup
-  movement_pattern?: MovementPattern
-  secondary_muscles?: MuscleGroup[] | null
-}
+const UpdateExerciseMetaSchema = z.object({
+  muscle_group:      z.enum(MUSCLE_GROUP_VALUES).optional(),
+  movement_pattern:  z.enum(MOVEMENT_PATTERN_VALUES).optional(),
+  secondary_muscles: z.array(z.enum(MUSCLE_GROUP_VALUES)).nullable().optional(),
+}).strict()
+
+type UpdateExerciseMetaParams = z.infer<typeof UpdateExerciseMetaSchema>
 
 export async function updateExerciseAction(
   id: string,
-  updates: UpdateExerciseMetaParams,
+  input: UpdateExerciseMetaParams,
 ): Promise<{ success: true } | { error: string }> {
   const { userId } = await requireAuth()
+
+  const parsed = UpdateExerciseMetaSchema.safeParse(input)
+  if (!parsed.success) return { error: 'Invalid input' }
+  const updates = parsed.data
 
   if (!updates.muscle_group && !updates.movement_pattern && updates.secondary_muscles === undefined) {
     return { error: 'No fields to update' }

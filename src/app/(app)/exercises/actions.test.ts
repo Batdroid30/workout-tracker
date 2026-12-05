@@ -58,3 +58,23 @@ describe('updateExerciseAction', () => {
     expect(mocks.revalidateAll).not.toHaveBeenCalled()
   })
 })
+
+describe('updateExerciseAction input', () => {
+  it('rejects fields other than muscles and movement', async () => {
+    const crafted = { muscle_group: 'chest', name: 'Renamed' } as Parameters<typeof updateExerciseAction>[1]
+
+    const result = await updateExerciseAction('ex-1', crafted)
+
+    expect(result).toEqual({ error: 'Invalid input' })
+    expect(mocks.getSupabaseServer).not.toHaveBeenCalled()
+  })
+
+  it('rejects an unknown muscle group', async () => {
+    const crafted = { muscle_group: 'tail' } as unknown as Parameters<typeof updateExerciseAction>[1]
+
+    const result = await updateExerciseAction('ex-1', crafted)
+
+    expect(result).toEqual({ error: 'Invalid input' })
+    expect(mocks.getSupabaseServer).not.toHaveBeenCalled()
+  })
+})

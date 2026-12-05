@@ -4,17 +4,18 @@ const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   revalidateAll: vi.fn(),
   getSupabaseServer: vi.fn(),
+  updateProfile: vi.fn(),
 }))
 
 vi.mock('@/lib/auth', () => ({ requireAuth: mocks.requireAuth, signOutUser: vi.fn() }))
-vi.mock('@/lib/data/profile', () => ({ updateProfile: vi.fn() }))
+vi.mock('@/lib/data/profile', () => ({ updateProfile: mocks.updateProfile }))
 vi.mock('@/lib/data/workouts', () => ({ getWorkoutHistoryPage: vi.fn() }))
 vi.mock('@/lib/cache', () => ({ revalidateAll: mocks.revalidateAll }))
 vi.mock('@/lib/supabase/server', () => ({
   getSupabaseServer: mocks.getSupabaseServer,
 }))
 
-import { clearAllWorkoutDataAction, uploadAvatarAction } from './actions'
+import { clearAllWorkoutDataAction, updateTrainingProfileAction, updateWeeklyGoalAction, uploadAvatarAction } from './actions'
 
 const userId = 'user-1'
 
@@ -133,5 +134,70 @@ describe('uploadAvatarAction', () => {
     expect(result.success).toBe(false)
     expect((result as { error: string }).error).toMatch(/image/i)
     expect(upload).not.toHaveBeenCalled()
+  })
+})
+
+describe('updateTrainingProfileAction', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.requireAuth.mockResolvedValue({ userId, session: { user: { id: userId } } })
+    mocks.updateProfile.mockResolvedValue(undefined)
+  })
+
+  it('saves a valid training field', async () => {
+    await updateTrainingProfileAction({ training_goal: 'strength' })
+
+    expect(mocks.updateProfile).toHaveBeenCalledWith(userId, { training_goal: 'strength' })
+  })
+
+  // Server actions are public endpoints, so a crafted call must not be able
+  // to write columns the form never offers.
+  it('rejects fields outside the training profile', async () => {
+    const crafted = { training_goal: 'strength', phase_started_at: '2020-01-01' } as Parameters<typeof updateTrainingProfileAction>[0]
+
+    await expect(updateTrainingProfileAction(crafted)).rejects.toThrow()
+    expect(mocks.updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('rejects a value that is not one of the field options', async () => {
+    const crafted = { training_phase: 'resting' } as unknown as Parameters<typeof updateTrainingProfileAction>[0]
+
+    await expect(updateTrainingProfileAction(crafted)).rejects.toThrow()
+    expect(mocks.updateProfile).not.toHaveBeenCalled()
+  })
+})
+
+describe('updateWeeklyGoalAction', () => {
+  const upsert = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.requireAuth.mockResolvedValue({ userId, session: {} })
+    mocks.getSupabaseServer.mockResolvedValue({ from: () => ({ upsert }) })
+    upsert.mockResolvedValue({ error: null })
+  })
+
+  it('saves a goal between 1 and 14 sessions', async () => {
+    const result = await updateWeeklyGoalAction(4)
+
+    expect(result).toEqual({ success: true })
+    expect(upsert.mock.calls[0][0]).toMatchObject({ id: userId, weekly_goal_sessions: 4 })
+  })
+
+  it('rejects a goal that is not a whole number of sessions', async () => {
+    const result = await updateWeeklyGoalAction(Number.NaN)
+
+    expect(result.success).toBe(false)
+    expect(upsert).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed save instead of ignoring it', async () => {
+    upsert.mockResolvedValue({ error: { message: 'db down' } })
+
+    const result = await updateWeeklyGoalAction(4)
+
+    expect(result.success).toBe(false)
+    expect(mocks.revalidateAll).not.toHaveBeenCalled()
   })
 })

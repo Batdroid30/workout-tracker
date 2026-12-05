@@ -1,5 +1,6 @@
 'use server'
 
+import { z } from 'zod'
 import { requireAuth } from '@/lib/auth'
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { revalidateAll } from '@/lib/cache'
@@ -23,6 +24,17 @@ async function rebuildRecordsAfterEdit(userId: string): Promise<HistoryEditResul
   }
 }
 
+const WorkoutMetaSchema = z.object({
+  title:            z.string().trim().min(1).max(100),
+  duration_seconds: z.number().int().min(0).max(24 * 60 * 60).nullable(),
+  notes:            z.string().max(2000).nullable(),
+})
+
+const SetValuesSchema = z.object({
+  weight_kg: z.number().min(0).max(1000),
+  reps:      z.number().int().min(0).max(1000),
+})
+
 export async function updateWorkoutMetaAction(
   workoutId: string,
   title: string,
@@ -30,12 +42,13 @@ export async function updateWorkoutMetaAction(
   notes: string | null,
 ) {
   const { userId, session } = await requireAuth()
+  const meta = WorkoutMetaSchema.parse({ title, duration_seconds, notes })
   const token    = (session as any).supabaseAccessToken
   const supabase = await getSupabaseServer()
 
   const { error } = await supabase
     .from('workouts')
-    .update({ title, duration_seconds, notes })
+    .update(meta)
     .eq('id', workoutId)
     .eq('user_id', userId)
 
@@ -50,6 +63,7 @@ export async function updateHistoricalSetAction(
   reps: number,
 ): Promise<HistoryEditResult> {
   const { userId, session } = await requireAuth()
+  const values = SetValuesSchema.parse({ weight_kg, reps })
   const token    = (session as any).supabaseAccessToken
   const supabase = await getSupabaseServer()
 
@@ -68,7 +82,7 @@ export async function updateHistoricalSetAction(
 
   const { error } = await supabase
     .from('sets')
-    .update({ weight_kg, reps })
+    .update(values)
     .eq('id', setId)
 
   if (error) throw new Error(error.message)

@@ -14,6 +14,7 @@ vi.mock('@/lib/cache', () => ({ revalidateAll: mocks.revalidateAll }))
 vi.mock('@/lib/data/personal-records', () => ({ rebuildPersonalRecords: mocks.rebuildPersonalRecords }))
 
 import {
+  updateWorkoutMetaAction,
   updateHistoricalSetAction,
   deleteHistoricalExerciseAction,
 } from './actions'
@@ -187,5 +188,32 @@ describe('personal records after a history edit', () => {
 
     await expect(deleteHistoricalExerciseAction('we-1')).rejects.toThrow('boom')
     expect(mocks.rebuildPersonalRecords).not.toHaveBeenCalled()
+  })
+})
+
+describe('input checks', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.requireAuth.mockResolvedValue({ userId: 'user-A', session: {} })
+  })
+
+  it.each([
+    ['negative weight', -5, 5],
+    ['NaN reps', 100, Number.NaN],
+    ['fractional reps', 100, 2.5],
+    ['absurd weight', 5000, 5],
+  ])('rejects a set edit with %s before touching the database', async (_label, weight, reps) => {
+    await expect(updateHistoricalSetAction('s-1', weight, reps)).rejects.toThrow()
+    expect(mocks.getSupabaseServer).not.toHaveBeenCalled()
+  })
+
+  it('rejects a workout title longer than 100 characters', async () => {
+    await expect(updateWorkoutMetaAction('w-1', 'x'.repeat(101), 3600, null)).rejects.toThrow()
+    expect(mocks.getSupabaseServer).not.toHaveBeenCalled()
+  })
+
+  it('rejects a negative workout duration', async () => {
+    await expect(updateWorkoutMetaAction('w-1', 'Push', -60, null)).rejects.toThrow()
+    expect(mocks.getSupabaseServer).not.toHaveBeenCalled()
   })
 })
