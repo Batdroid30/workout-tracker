@@ -84,6 +84,15 @@ describe('finishWorkoutAction', () => {
     expect(mocks.getPRsHeldBySets).toHaveBeenCalledWith(userId, savedSets)
   })
 
+  it('passes on which exercises were skipped because they were deleted', async () => {
+    mocks.saveActiveWorkout.mockResolvedValue({ workout: savedWorkout, savedSets, alreadySaved: false, skippedExerciseNames: ['Cable Fly'] })
+    mocks.evaluateAndSavePRs.mockResolvedValue([])
+
+    const result = await finishWorkoutAction(validWorkout)
+
+    expect(result).toMatchObject({ success: true, skippedExercises: ['Cable Fly'] })
+  })
+
   it('returns success with PRs when both save and PR evaluation succeed', async () => {
     mocks.saveActiveWorkout.mockResolvedValue({ workout: savedWorkout, savedSets })
     mocks.evaluateAndSavePRs.mockResolvedValue([{ pr_type: 'best_weight' }])

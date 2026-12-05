@@ -35,6 +35,7 @@ export async function finishWorkoutAction(input: unknown) {
   let savedSets: Awaited<ReturnType<typeof saveActiveWorkout>>['savedSets']
   let startedAt: string
   let alreadySaved: boolean
+  let skippedExercises: string[]
 
   try {
     const week = await resolveWorkoutWeek(userId, activeWorkout.started_at.toISOString())
@@ -43,6 +44,7 @@ export async function finishWorkoutAction(input: unknown) {
     savedSets = result.savedSets
     startedAt = result.workout.started_at
     alreadySaved = result.alreadySaved
+    skippedExercises = result.skippedExerciseNames
   } catch (error: unknown) {
     console.error('Failed to save workout:', error)
     return { success: false, error: error instanceof Error ? error.message : 'Failed to save workout' }
@@ -57,11 +59,11 @@ export async function finishWorkoutAction(input: unknown) {
     const newPRs = await evaluateAndSavePRs(userId, workoutId, startedAt, savedSets)
     const prs = alreadySaved ? await getPRsHeldBySets(userId, savedSets) : newPRs
     revalidateAll()
-    return { success: true, workoutId, prs, alreadySaved }
+    return { success: true, workoutId, prs, alreadySaved, skippedExercises }
   } catch (error: unknown) {
     console.error('PR evaluation failed for workout', workoutId, error)
     revalidateAll()
-    return { success: true, workoutId, prs: [], alreadySaved, prError: error instanceof Error ? error.message : 'PR evaluation failed' }
+    return { success: true, workoutId, prs: [], alreadySaved, skippedExercises, prError: error instanceof Error ? error.message : 'PR evaluation failed' }
   }
 }
 

@@ -285,6 +285,8 @@ const SavedWorkoutSchema = z.object({
   workout_id: z.string(),
   started_at: z.string(),
   already_saved: z.boolean(),
+  // Optional: the function only sends it from 20261205120300 on.
+  skipped_exercise_ids: z.array(z.string()).default([]),
   sets: z.array(z.object({
     id: z.string(),
     exercise_id: z.string(),
@@ -358,6 +360,7 @@ export async function saveActiveWorkout(userId: string, workout: FinishPayload, 
     workout: { id: saved.data.workout_id, started_at: saved.data.started_at },
     savedSets,
     alreadySaved: saved.data.already_saved,
+    skippedExerciseNames: saved.data.skipped_exercise_ids.map(id => exerciseNames.get(id) ?? 'an exercise'),
   }
 }
 
