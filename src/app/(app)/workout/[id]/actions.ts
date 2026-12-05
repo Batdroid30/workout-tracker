@@ -41,9 +41,8 @@ export async function updateWorkoutMetaAction(
   duration_seconds: number | null,
   notes: string | null,
 ) {
-  const { userId, session } = await requireAuth()
+  const { userId } = await requireAuth()
   const meta = WorkoutMetaSchema.parse({ title, duration_seconds, notes })
-  const token    = (session as any).supabaseAccessToken
   const supabase = await getSupabaseServer()
 
   const { error } = await supabase
@@ -62,9 +61,8 @@ export async function updateHistoricalSetAction(
   weight_kg: number,
   reps: number,
 ): Promise<HistoryEditResult> {
-  const { userId, session } = await requireAuth()
+  const { userId } = await requireAuth()
   const values = SetValuesSchema.parse({ weight_kg, reps })
-  const token    = (session as any).supabaseAccessToken
   const supabase = await getSupabaseServer()
 
   // Verify the set belongs to a workout owned by this user before mutating.
@@ -93,8 +91,7 @@ export async function updateHistoricalSetAction(
 }
 
 export async function deleteHistoricalExerciseAction(workoutExerciseId: string): Promise<HistoryEditResult> {
-  const { userId, session } = await requireAuth()
-  const token    = (session as any).supabaseAccessToken
+  const { userId } = await requireAuth()
   const supabase = await getSupabaseServer()
 
   const { data: owner, error: ownerError } = await supabase
