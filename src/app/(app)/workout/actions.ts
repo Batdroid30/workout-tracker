@@ -3,10 +3,10 @@
 import { requireAuth } from '@/lib/auth'
 import { saveActiveWorkout, deleteWorkout, type WorkoutWeek } from '@/lib/data/workouts'
 import { getTrainingCycle } from '@/lib/data/training-cycle'
-import { evaluateAndSavePRs, evaluateAndSaveAllPRs } from '@/lib/data/stats'
+import { evaluateAndSavePRs } from '@/lib/data/stats'
+import { rebuildPersonalRecords } from '@/lib/data/personal-records'
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { revalidateAll } from '@/lib/cache'
-import { DatabaseError } from '@/lib/errors'
 import { finishPayloadIssues, parseFinishPayload } from '@/lib/workout-session'
 
 // The week type is derived from when the workout started, not when it was
@@ -84,17 +84,6 @@ export async function deleteWorkoutAction(workoutId: string) {
     revalidateAll()
     return { success: true, prError: PR_REBUILD_FAILED_MESSAGE }
   }
-}
-
-// The deleted workout may have contained PR-setting sets. Those set rows are
-// gone (cascade), but personal_records rows pointing to them are orphaned.
-// Wipe the user's PRs and rebuild from the remaining sets so the dashboard
-// reflects reality without requiring a manual recalculate.
-async function rebuildPersonalRecords(userId: string): Promise<void> {
-  const supabase = await getSupabaseServer()
-  const { error } = await supabase.from('personal_records').delete().eq('user_id', userId)
-  if (error) throw new DatabaseError(`Failed to reset PRs: ${error.message}`, error)
-  await evaluateAndSaveAllPRs(userId)
 }
 
 // ─── Exercise frequency for "suggest next" ───────────────────────────────────

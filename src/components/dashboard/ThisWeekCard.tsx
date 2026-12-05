@@ -47,8 +47,9 @@ export function ThisWeekCard({
 
   const saveGoal = () => {
     startTransition(async () => {
-      await updateWeeklyGoalAction(draftGoal)
-      setEditing(false)
+      // On failure the editor stays open with the lifter's choice, so they can retry.
+      const result = await updateWeeklyGoalAction(draftGoal)
+      if (result.success) setEditing(false)
     })
   }
 

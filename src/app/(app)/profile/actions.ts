@@ -78,19 +78,30 @@ export async function logoutAction() {
   await signOutUser()
 }
 
-export async function updateWeeklyGoalAction(sessions: number) {
-  const { userId, session } = await requireAuth()
-  const clamped  = Math.max(1, Math.min(14, sessions))
-  const supabase = await getSupabaseServer()
+const WeeklyGoalSchema = z.number().int().min(1).max(14)
 
-  await supabase
+export async function updateWeeklyGoalAction(
+  sessions: number,
+): Promise<{ success: true } | { success: false; error: string }> {
+  const { userId } = await requireAuth()
+  const parsed = WeeklyGoalSchema.safeParse(sessions)
+  if (!parsed.success) return { success: false, error: 'Weekly goal must be 1 to 14 sessions.' }
+
+  const supabase = await getSupabaseServer()
+  const { error } = await supabase
     .from('profiles')
     .upsert(
-      { id: userId, weekly_goal_sessions: clamped, updated_at: new Date().toISOString() },
+      { id: userId, weekly_goal_sessions: parsed.data, updated_at: new Date().toISOString() },
       { onConflict: 'id' },
     )
 
+  if (error) {
+    console.error('Failed to save weekly goal:', error.message)
+    return { success: false, error: 'Couldn’t save your weekly goal.' }
+  }
+
   revalidateAll()
+  return { success: true }
 }
 
 export async function refreshCacheAction() {
@@ -101,13 +112,18 @@ export async function refreshCacheAction() {
   return { success: true }
 }
 
-export async function updateTrainingProfileAction(updates: {
-  training_goal?:    TrainingGoal
-  training_phase?:   TrainingPhase
-  training_style?:   TrainingStyle
-  experience_level?: ExperienceLevel
-}) {
+// strict(): the profile upsert spreads these keys straight into the row, so
+// anything beyond the four training fields must be refused, not passed on.
+const TrainingProfileSchema = z.object({
+  training_goal:    z.enum(['strength', 'muscle', 'both'] satisfies TrainingGoal[]).optional(),
+  training_phase:   z.enum(['bulking', 'cutting', 'maingaining'] satisfies TrainingPhase[]).optional(),
+  training_style:   z.enum(['volume', 'intensity'] satisfies TrainingStyle[]).optional(),
+  experience_level: z.enum(['beginner', 'intermediate', 'advanced'] satisfies ExperienceLevel[]).optional(),
+}).strict()
+
+export async function updateTrainingProfileAction(input: z.infer<typeof TrainingProfileSchema>) {
   const { session } = await requireAuth()
+  const updates = TrainingProfileSchema.parse(input)
 
   // When phase changes, reset the mesocycle clock and the weekly cycle so
   // deload timing and Strength/Hypertrophy/Volume weeks start fresh today.

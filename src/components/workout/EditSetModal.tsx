@@ -29,9 +29,10 @@ export function EditSetModal({ setId, initialWeight, initialReps, addedOnTopOfKg
   const handleSave = () => {
     startTransition(async () => {
       try {
-        await updateHistoricalSetAction(setId, isWeighted ? addedOnTopOfKg + weight : weight, reps)
+        const { prError } = await updateHistoricalSetAction(setId, isWeighted ? addedOnTopOfKg + weight : weight, reps)
         setIsOpen(false)
         router.refresh()
+        if (prError) dialog.alert({ title: 'Set saved', description: prError })
       } catch (err: any) {
         dialog.alert({ title: 'Error', description: err.message })
       }
