@@ -3,7 +3,7 @@
 import { requireAuth } from '@/lib/auth'
 import { saveActiveWorkout, deleteWorkout, type WorkoutWeek } from '@/lib/data/workouts'
 import { getTrainingCycle } from '@/lib/data/training-cycle'
-import { evaluateAndSavePRs } from '@/lib/data/stats'
+import { evaluateAndSavePRs, getPRsHeldBySets } from '@/lib/data/stats'
 import { rebuildPersonalRecords } from '@/lib/data/personal-records'
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { revalidateAll } from '@/lib/cache'
@@ -34,6 +34,7 @@ export async function finishWorkoutAction(input: unknown) {
   let workoutId: string
   let savedSets: Awaited<ReturnType<typeof saveActiveWorkout>>['savedSets']
   let startedAt: string
+  let alreadySaved: boolean
 
   try {
     const week = await resolveWorkoutWeek(userId, activeWorkout.started_at.toISOString())
@@ -41,6 +42,7 @@ export async function finishWorkoutAction(input: unknown) {
     workoutId = result.workout.id
     savedSets = result.savedSets
     startedAt = result.workout.started_at
+    alreadySaved = result.alreadySaved
   } catch (error: unknown) {
     console.error('Failed to save workout:', error)
     return { success: false, error: error instanceof Error ? error.message : 'Failed to save workout' }
@@ -50,13 +52,16 @@ export async function finishWorkoutAction(input: unknown) {
   // a failure here must not pretend the whole save failed (we'd lose the user's
   // workout in localStorage on the client). Report partial success instead.
   try {
-    const prs = await evaluateAndSavePRs(userId, workoutId, startedAt, savedSets)
+    // Evaluated on a retry too, in case the first attempt saved the workout
+    // but stopped before checking PRs.
+    const newPRs = await evaluateAndSavePRs(userId, workoutId, startedAt, savedSets)
+    const prs = alreadySaved ? await getPRsHeldBySets(userId, savedSets) : newPRs
     revalidateAll()
-    return { success: true, workoutId, prs }
+    return { success: true, workoutId, prs, alreadySaved }
   } catch (error: unknown) {
     console.error('PR evaluation failed for workout', workoutId, error)
     revalidateAll()
-    return { success: true, workoutId, prs: [], prError: error instanceof Error ? error.message : 'PR evaluation failed' }
+    return { success: true, workoutId, prs: [], alreadySaved, prError: error instanceof Error ? error.message : 'PR evaluation failed' }
   }
 }
 

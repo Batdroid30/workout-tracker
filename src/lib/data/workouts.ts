@@ -354,7 +354,11 @@ export async function saveActiveWorkout(userId: string, workout: FinishPayload, 
     set_number: set.set_number,
   }))
 
-  return { workout: { id: saved.data.workout_id, started_at: saved.data.started_at }, savedSets }
+  return {
+    workout: { id: saved.data.workout_id, started_at: saved.data.started_at },
+    savedSets,
+    alreadySaved: saved.data.already_saved,
+  }
 }
 
 export async function deleteWorkout(workoutId: string, userId: string): Promise<void> {

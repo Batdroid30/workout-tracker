@@ -86,6 +86,12 @@ describe('saveActiveWorkout', () => {
     mocks.rpc.mockResolvedValue({ data: { ...savedReply, already_saved: true }, error: null })
     const result = await saveActiveWorkout('user-1', payload, { weekType: null, isDeload: null })
     expect(result.workout.id).toBe('workout-1')
+    expect(result.alreadySaved).toBe(true)
+  })
+
+  it('says a first save was not already saved', async () => {
+    const result = await saveActiveWorkout('user-1', payload, { weekType: null, isDeload: null })
+    expect(result.alreadySaved).toBe(false)
   })
 
   it('throws a DatabaseError when the save fails', async () => {
