@@ -1,6 +1,7 @@
 import { requireAuth } from '@/lib/auth'
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
+import { toCsvTextCell } from '@/lib/csv-cell'
 
 export async function GET() {
   const { userId } = await requireAuth()
@@ -46,12 +47,12 @@ export async function GET() {
 
   for (const workout of workouts || []) {
     const date = new Date(workout.started_at).toISOString()
-    const title = `"${(workout.title || 'Workout').replace(/"/g, '""')}"`
+    const title = toCsvTextCell(workout.title || 'Workout')
     const duration = workout.duration_seconds || ''
     
     if (workout.workout_exercises && workout.workout_exercises.length > 0) {
       for (const we of workout.workout_exercises) {
-        const exerciseName = `"${(we.exercise?.name || 'Unknown').replace(/"/g, '""')}"`
+        const exerciseName = toCsvTextCell(we.exercise?.name || 'Unknown')
         
         if (we.sets && we.sets.length > 0) {
           // Sort sets by set_number
