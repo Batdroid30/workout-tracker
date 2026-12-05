@@ -21,7 +21,8 @@ import { SupersetWrapper } from '@/components/workout/SupersetWrapper'
 import { buildWorkoutTemplate } from '@/lib/template-generator'
 import { FailureTrainingTip } from '@/components/workout/FailureTrainingTip'
 import { canGoBack } from '@/components/ui/BackButton'
-import { exerciseBlocks, exerciseTally, finishSituation, firstOpenExerciseId, restLabelAfter, toFinishPayload, workoutProgress, type ExerciseBlock } from '@/lib/workout-session'
+import { exerciseBlocks, exerciseTally, finishSituation, firstOpenExerciseId, restLabelAfter, toFinishPayload, toRoutineTargets, workoutProgress, type ExerciseBlock } from '@/lib/workout-session'
+import type { RoutineTarget } from '@/lib/routine-update'
 import { FinishSheet } from '@/components/workout/FinishSheet'
 import { useToast } from '@/providers/ToastProvider'
 import { SortableExerciseList } from '@/components/workout/SortableExerciseList'
@@ -193,6 +194,15 @@ export default function WorkoutPage() {
   const [updateRoutine, setUpdateRoutine] = useState(false)
   const handleFinish = () => setFinishOpen(true)
 
+  const updateRoutineAfterFinish = async (routineId: string, targets: RoutineTarget[]) => {
+    try {
+      await updateRoutineExercisesAction(routineId, targets)
+    } catch (error: unknown) {
+      console.error('Failed to update routine after finishing workout', error)
+      toast.error('Workout saved, but the routine wasn’t updated.')
+    }
+  }
+
   const completeFinish = async ({ tickRest }: { tickRest: boolean }) => {
     if (!activeWorkout) return
     setFinishOpen(false)
@@ -201,19 +211,21 @@ export default function WorkoutPage() {
     // Read back from the store so ticked-on-finish sets are included.
     const finalWorkout = useWorkoutStore.getState().activeWorkout ?? activeWorkout
     try {
-      if (finalWorkout.routine_id && finalWorkout.has_routine_been_modified && updateRoutine) {
-        await updateRoutineExercisesAction(finalWorkout.routine_id, finalWorkout.exercises)
-      }
       // Attach the bodyweight weighted/assisted sets were entered against, so
       // history doesn't shift when bodyweight changes later.
       const bodyweightKg = useWorkoutStore.getState().userBodyweight ?? FALLBACK_BODYWEIGHT_KG
       const result = await finishWorkoutAction({ ...toFinishPayload(finalWorkout), bodyweight_kg: bodyweightKg })
-      if (result.success) {
-        finishWorkout()
-        router.push('/dashboard')
-      } else {
+      if (!result.success) {
         toast.error(`Couldn't save the workout: ${result.error}`)
+        return
       }
+      // The routine is updated only after the workout is safely saved, so a
+      // routine problem can never cost the lifter their session.
+      if (finalWorkout.routine_id && finalWorkout.has_routine_been_modified && updateRoutine) {
+        await updateRoutineAfterFinish(finalWorkout.routine_id, toRoutineTargets(finalWorkout.exercises))
+      }
+      finishWorkout()
+      router.push('/dashboard')
     } catch (error: unknown) {
       console.error('Failed to finish workout', error)
       toast.error('Couldn’t save the workout. Check your connection and try again.')

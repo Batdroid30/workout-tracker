@@ -4,6 +4,7 @@
 
 import { z } from 'zod'
 import type { ActiveExercise, ActiveWorkout } from '@/types/database'
+import type { RoutineTarget } from '@/lib/routine-update'
 
 // ─── Ids ─────────────────────────────────────────────────────────────────────
 
@@ -121,6 +122,16 @@ export type FinishPayload = Omit<ActiveWorkout, 'client_id' | 'openExerciseId' |
 export function toFinishPayload(workout: ActiveWorkout): FinishPayload {
   const { openExerciseId: _open, rest: _rest, exercises, ...rest } = workout
   return { ...rest, exercises: exercises.map(({ clientId: _id, ...entry }) => entry) }
+}
+
+// "Update routine" makes the routine match what was just lifted: the set count
+// and the first set's reps, with the routine's old 3 × 10 default for gaps.
+export function toRoutineTargets(exercises: Pick<ActiveExercise, 'exercise' | 'sets'>[]): RoutineTarget[] {
+  return exercises.map(entry => ({
+    exercise_id: entry.exercise.id,
+    target_sets: entry.sets.length || 3,
+    target_reps: entry.sets[0]?.reps || 10,
+  }))
 }
 
 // ─── Upgrading a saved session ───────────────────────────────────────────────
