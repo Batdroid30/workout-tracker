@@ -295,7 +295,7 @@ export async function POST(req: Request) {
     console.error('Error in /api/coach/chat:', error)
     if (usageId) await releaseFailedMessage(usageId)
     return Response.json(
-      { error: error instanceof Error ? error.message : 'Internal Server Error' },
+      { error: 'Internal server error' },
       { status: 500 }
     )
   }
