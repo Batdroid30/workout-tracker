@@ -17,6 +17,12 @@ const CreateExerciseSchema = z.object({
   equipment:         z.string().max(100).nullable(),
 })
 
+// ILIKE treats % and _ as wildcards and \ as their escape, so a name
+// containing them must be escaped to match only itself.
+function escapeLikePattern(text: string): string {
+  return text.replace(/[\\%_]/g, character => `\\${character}`)
+}
+
 // ── Actions ───────────────────────────────────────────────────────────────────
 
 const UpdateExerciseMetaSchema = z.object({
@@ -73,14 +79,19 @@ export async function createExerciseAction(
 
   const supabase = await getSupabaseServer()
 
-  // Duplicate check and insert in one round-trip via upsert-style select + insert
-  const { data: existing } = await supabase
+  // Case-insensitive name match. limit(1) rather than maybeSingle(), which
+  // errors when several rows match and would hide the duplicate.
+  const { data: existing, error: lookupError } = await supabase
     .from('exercises')
     .select('id')
-    .ilike('name', trimmedName)
-    .maybeSingle()
+    .ilike('name', escapeLikePattern(trimmedName))
+    .limit(1)
 
-  if (existing) return { error: 'An exercise with this name already exists.' }
+  if (lookupError) {
+    console.error('Failed to check for a duplicate exercise name:', lookupError.message)
+    return { error: 'Failed to create exercise. Please try again.' }
+  }
+  if (existing && existing.length > 0) return { error: 'An exercise with this name already exists.' }
 
   try {
     const { id } = await insertCustomExercise(session.user.id, {

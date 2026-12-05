@@ -12,7 +12,7 @@ vi.mock('@/lib/supabase/server', () => ({ getSupabaseServer: mocks.getSupabaseSe
 vi.mock('@/lib/data/exercises', () => ({ insertCustomExercise: mocks.insertCustomExercise }))
 vi.mock('@/lib/cache', () => ({ revalidateAll: mocks.revalidateAll }))
 
-import { updateExerciseAction } from './actions'
+import { createExerciseAction, updateExerciseAction } from './actions'
 
 type Result = { data?: unknown; error: { message: string } | null }
 
@@ -76,5 +76,56 @@ describe('updateExerciseAction input', () => {
 
     expect(result).toEqual({ error: 'Invalid input' })
     expect(mocks.getSupabaseServer).not.toHaveBeenCalled()
+  })
+})
+
+describe('createExerciseAction duplicate check', () => {
+  const input: Parameters<typeof createExerciseAction>[0] = {
+    name: 'Cable_Fly', muscle_group: 'chest', secondary_muscles: [], movement_pattern: 'isolation', equipment: null,
+  }
+
+  function duplicateLookup(result: Result) {
+    const ilike = vi.fn()
+    const builder = {
+      select: () => builder,
+      ilike: (...args: unknown[]) => { ilike(...args); return builder },
+      limit: () => builder,
+      then: (resolve: (value: Result) => void) => resolve(result),
+    }
+    return { client: { from: () => builder }, ilike }
+  }
+
+  beforeEach(() => {
+    mocks.insertCustomExercise.mockResolvedValue({ id: 'new-ex' })
+  })
+
+  // In ILIKE, _ matches any one character, so "Cable_Fly" would also match
+  // "Cable Fly" and wrongly report a duplicate.
+  it('matches the name literally, escaping LIKE wildcards', async () => {
+    const lookup = duplicateLookup({ data: [], error: null })
+    mocks.getSupabaseServer.mockResolvedValue(lookup.client)
+
+    await createExerciseAction(input)
+
+    expect(lookup.ilike).toHaveBeenCalledWith('name', 'Cable\\_Fly')
+  })
+
+  it('finds a duplicate even when several exercises share the name', async () => {
+    mocks.getSupabaseServer.mockResolvedValue(duplicateLookup({ data: [{ id: 'a' }, { id: 'b' }], error: null }).client)
+
+    const result = await createExerciseAction(input)
+
+    expect(result).toEqual({ error: expect.stringMatching(/already exists/i) })
+    expect(mocks.insertCustomExercise).not.toHaveBeenCalled()
+  })
+
+  it('does not create the exercise when the duplicate check fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.getSupabaseServer.mockResolvedValue(duplicateLookup({ data: null, error: { message: 'db down' } }).client)
+
+    const result = await createExerciseAction(input)
+
+    expect(result).toHaveProperty('error')
+    expect(mocks.insertCustomExercise).not.toHaveBeenCalled()
   })
 })
