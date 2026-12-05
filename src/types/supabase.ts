@@ -698,6 +698,10 @@ export type Database = {
         Args: { p_user_id: string; p_daily_limit: number }
         Returns: string | null
       }
+      transition_coach_proposal: {
+        Args: { p_message_id: string; p_proposal_id: string; p_from: string; p_to: string }
+        Returns: boolean
+      }
       release_coach_message: {
         Args: { p_usage_id: string }
         Returns: undefined
