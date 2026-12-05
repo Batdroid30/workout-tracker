@@ -219,6 +219,9 @@ export default function WorkoutPage() {
         toast.error(`Couldn't save the workout: ${result.error}`)
         return
       }
+      if (result.skippedExercises && result.skippedExercises.length > 0) {
+        toast.error(`Workout saved without ${result.skippedExercises.join(', ')}: deleted during the session.`)
+      }
       // The routine is updated only after the workout is safely saved, so a
       // routine problem can never cost the lifter their session.
       if (finalWorkout.routine_id && finalWorkout.has_routine_been_modified && updateRoutine) {

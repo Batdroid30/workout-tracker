@@ -166,6 +166,32 @@ export const getWeeklyMuscleGroupStats = cache(async (userId: string) => {
 
 // ── Write functions (never cached) ────────────────────────────────────────────
 
+// The PRs currently held by these sets. Used when a retried Finish finds the
+// workout already saved: the first attempt recorded its PRs, so evaluating
+// again finds nothing new. The value each one beat is no longer known.
+export async function getPRsHeldBySets(
+  userId: string,
+  sets: Array<{ id: string; exerciseName: string }>,
+): Promise<PREvaluationResult[]> {
+  if (sets.length === 0) return []
+  const exerciseNameBySet = new Map(sets.map(set => [set.id, set.exerciseName]))
+
+  const supabase = await getSupabaseServer()
+  const { data, error } = await supabase
+    .from('personal_records')
+    .select('pr_type, value, set_id')
+    .eq('user_id', userId)
+    .in('set_id', sets.map(set => set.id))
+
+  if (error) throw new DatabaseError('Failed to fetch personal records for workout', error)
+  return (data ?? []).map(record => ({
+    exerciseName: exerciseNameBySet.get(record.set_id ?? '') ?? '',
+    prType:       record.pr_type as PRType,
+    oldValue:     null,
+    newValue:     Number(record.value),
+  }))
+}
+
 export async function evaluateAndSavePRs(
   userId: string,
   workoutId: string,

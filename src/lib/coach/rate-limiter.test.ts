@@ -1,26 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ getSupabaseServer: vi.fn(), rpc: vi.fn(), getLifterTimeZone: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getSupabaseServer: vi.fn(), rpc: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({ getSupabaseServer: mocks.getSupabaseServer }))
-vi.mock('@/lib/time-zone', () => ({ getLifterTimeZone: mocks.getLifterTimeZone }))
 
 import { claimCoachMessage, DAILY_MESSAGE_LIMIT } from './rate-limiter'
-import { recordCoachTokens } from '@/lib/data/coach'
+import { recordCoachTokens, releaseCoachMessage } from '@/lib/data/coach'
 import { DatabaseError } from '@/lib/errors'
 
 describe('claimCoachMessage', () => {
   beforeEach(() => {
     mocks.rpc.mockReset()
     mocks.getSupabaseServer.mockResolvedValue({ rpc: mocks.rpc })
-    mocks.getLifterTimeZone.mockResolvedValue('Asia/Kolkata')
   })
 
-  it('counts and records the message in one database call, by the lifter’s day', async () => {
+  // No time zone: the window is the last 24 hours, so a lifter can't move
+  // "midnight" by changing the tz cookie.
+  it('counts and records the message in one database call, over a rolling 24 hours', async () => {
     mocks.rpc.mockResolvedValue({ data: 'usage-1', error: null })
     await expect(claimCoachMessage('user-1')).resolves.toBe('usage-1')
     expect(mocks.rpc).toHaveBeenCalledTimes(1)
     expect(mocks.rpc).toHaveBeenCalledWith('claim_coach_message', {
-      p_user_id: 'user-1', p_time_zone: 'Asia/Kolkata', p_daily_limit: DAILY_MESSAGE_LIMIT,
+      p_user_id: 'user-1', p_daily_limit: DAILY_MESSAGE_LIMIT,
     })
   })
 
@@ -50,5 +50,23 @@ describe('recordCoachTokens', () => {
   it('throws a DatabaseError when recording fails', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
     await expect(recordCoachTokens('usage-1', 1, 1)).rejects.toBeInstanceOf(DatabaseError)
+  })
+})
+
+describe('releaseCoachMessage', () => {
+  beforeEach(() => {
+    mocks.rpc.mockReset()
+    mocks.getSupabaseServer.mockResolvedValue({ rpc: mocks.rpc })
+  })
+
+  it('gives back the message a failed reply claimed', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: null })
+    await releaseCoachMessage('usage-1')
+    expect(mocks.rpc).toHaveBeenCalledWith('release_coach_message', { p_usage_id: 'usage-1' })
+  })
+
+  it('throws a DatabaseError when releasing fails', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
+    await expect(releaseCoachMessage('usage-1')).rejects.toBeInstanceOf(DatabaseError)
   })
 })

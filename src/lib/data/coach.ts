@@ -217,44 +217,43 @@ export async function getMessageProposal(
   return CoachProposalSchema.parse(stored)
 }
 
-// Replaces only the proposal with this id; every other proposal and metadata
-// field is written back exactly as stored.
-export async function updateMessageProposal(
+// Moves one proposal from `from` to `to` in a single locked database call, so
+// two taps can't both pass (see 20261205120200_coach_proposal_transition.sql).
+// False when the proposal is no longer in `from`, for example because another
+// tap already claimed it.
+export async function transitionProposalStatus(
   messageId: string,
   userId: string,
-  proposal: CoachProposal,
-): Promise<void> {
+  proposalId: string,
+  change: { from: CoachProposal['status']; to: CoachProposal['status'] },
+): Promise<boolean> {
   const metadata = await getOwnedMessageMetadata(messageId, userId)
   if (!metadata) throw new DatabaseError('Coach message not found')
 
-  const stored = StoredProposalsSchema.parse(metadata.proposals)
-  if (!stored.some(candidate => hasProposalId(candidate, proposal.id))) {
-    throw new DatabaseError(`Proposal ${proposal.id} not found on coach message`)
-  }
-  const proposals = stored.map(candidate => hasProposalId(candidate, proposal.id) ? proposal : candidate)
-
   const supabase = await getSupabaseServer()
-  const { error } = await (supabase.from('coach_messages' as any) as any)
-    .update({ metadata: { ...metadata, proposals } })
-    .eq('id', messageId)
+  const { data, error } = await supabase.rpc('transition_coach_proposal', {
+    p_message_id: messageId,
+    p_proposal_id: proposalId,
+    p_from: change.from,
+    p_to: change.to,
+  })
 
   if (error) {
     throw new DatabaseError(`Failed to update coach proposal: ${error.message}`, error)
   }
+  return data === true
 }
 
-// Counting today's messages and recording the new one happen in a single
-// locked database call, so messages sent at the same moment can't all pass
-// the limit (see migration 20261202120000_coach_limit_atomic.sql).
+// Counting the last 24 hours of messages and recording the new one happen in
+// a single locked database call, so messages sent at the same moment can't
+// all pass the limit (see migration 20261205120000_coach_limit_rolling.sql).
 export async function claimCoachMessageSlot(
   userId: string,
-  timeZone: string,
   dailyLimit: number,
 ): Promise<string | null> {
   const supabase = await getSupabaseServer()
   const { data, error } = await supabase.rpc('claim_coach_message', {
     p_user_id: userId,
-    p_time_zone: timeZone,
     p_daily_limit: dailyLimit,
   })
 
@@ -262,6 +261,17 @@ export async function claimCoachMessageSlot(
     throw new DatabaseError(`Failed to check daily coach usage: ${error.message}`, error)
   }
   return data ?? null
+}
+
+// Gives back a message whose reply failed, so it doesn't count against the
+// limit (see migration 20261205120100_coach_release_message.sql).
+export async function releaseCoachMessage(usageId: string): Promise<void> {
+  const supabase = await getSupabaseServer()
+  const { error } = await supabase.rpc('release_coach_message', { p_usage_id: usageId })
+
+  if (error) {
+    throw new DatabaseError(`Failed to release coach usage: ${error.message}`, error)
+  }
 }
 
 export async function recordCoachTokens(

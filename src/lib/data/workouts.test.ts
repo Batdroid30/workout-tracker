@@ -86,6 +86,24 @@ describe('saveActiveWorkout', () => {
     mocks.rpc.mockResolvedValue({ data: { ...savedReply, already_saved: true }, error: null })
     const result = await saveActiveWorkout('user-1', payload, { weekType: null, isDeload: null })
     expect(result.workout.id).toBe('workout-1')
+    expect(result.alreadySaved).toBe(true)
+  })
+
+  it('names the exercises the save skipped because they were deleted mid-session', async () => {
+    mocks.rpc.mockResolvedValue({ data: { ...savedReply, skipped_exercise_ids: ['ex-1'] }, error: null })
+    const result = await saveActiveWorkout('user-1', payload, { weekType: null, isDeload: null })
+    expect(result.skippedExerciseNames).toEqual(['Bench'])
+  })
+
+  // Before the migration the function doesn't send the field at all.
+  it('skips nothing when the reply has no skipped list', async () => {
+    const result = await saveActiveWorkout('user-1', payload, { weekType: null, isDeload: null })
+    expect(result.skippedExerciseNames).toEqual([])
+  })
+
+  it('says a first save was not already saved', async () => {
+    const result = await saveActiveWorkout('user-1', payload, { weekType: null, isDeload: null })
+    expect(result.alreadySaved).toBe(false)
   })
 
   it('throws a DatabaseError when the save fails', async () => {

@@ -5,8 +5,7 @@ import { requireAuth } from '@/lib/auth'
 import { revalidateAll } from '@/lib/cache'
 import { applyProposal, type ApplyResult } from '@/lib/coach/apply-proposal'
 import { buildApplyDeps } from '@/lib/coach/apply-deps'
-import { getMessageProposal, updateMessageProposal } from '@/lib/data/coach'
-import type { CoachProposal } from '@/lib/coach/proposals'
+import { getMessageProposal, transitionProposalStatus } from '@/lib/data/coach'
 
 const ProposalRefSchema = z.object({
   messageId:  z.string().min(1).max(100),
@@ -15,16 +14,14 @@ const ProposalRefSchema = z.object({
 
 const NOT_FOUND = 'That suggestion is no longer available.'
 
-// The data already changed, so a failed status write must not turn into a
-// "failed" result: the lifter would tap Confirm again. A later tap on a swap or
-// reorder comes back stale because the routine no longer matches its stamp.
-async function markApplied(messageId: string, userId: string, proposal: CoachProposal): Promise<void> {
+// Hands a claimed proposal back so the lifter can confirm it again. If this
+// fails too, the proposal shows as applied though nothing changed; that is
+// logged, and the lifter can ask the coach again.
+async function releaseClaim(messageId: string, userId: string, proposalId: string): Promise<void> {
   try {
-    await updateMessageProposal(messageId, userId, { ...proposal, status: 'applied' })
+    await transitionProposalStatus(messageId, userId, proposalId, { from: 'applied', to: 'pending' })
   } catch (error: unknown) {
-    console.error(`Applied coach proposal ${proposal.id} but could not mark it applied:`, error)
-  } finally {
-    revalidateAll()
+    console.error(`Could not hand back coach proposal ${proposalId} after it failed to apply:`, error)
   }
 }
 
@@ -34,15 +31,28 @@ export async function applyCoachProposalAction(messageId: string, proposalId: st
     return { status: 'failed', message: NOT_FOUND }
   }
 
+  let claimed = false
   try {
     const proposal = await getMessageProposal(messageId, userId, proposalId)
     if (!proposal) return { status: 'failed', message: NOT_FOUND }
+    // Applied or dismissed: applyProposal answers without writing anything.
+    if (proposal.status !== 'pending') return await applyProposal(proposal, buildApplyDeps(userId))
+
+    // Claimed before applying, so a second tap (or a retry after a lost
+    // response) finds it already applied instead of applying it twice.
+    claimed = await transitionProposalStatus(messageId, userId, proposalId, { from: 'pending', to: 'applied' })
+    if (!claimed) return { status: 'already_applied' }
 
     const result = await applyProposal(proposal, buildApplyDeps(userId))
-    if (result.status === 'applied') await markApplied(messageId, userId, proposal)
+    if (result.status !== 'applied') {
+      claimed = false
+      await releaseClaim(messageId, userId, proposalId)
+    }
+    revalidateAll()
     return result
   } catch (error: unknown) {
     console.error(`Failed to apply coach proposal ${proposalId}:`, error)
+    if (claimed) await releaseClaim(messageId, userId, proposalId)
     return { status: 'failed', message: 'Couldn\'t apply that; try again.' }
   }
 }
@@ -62,9 +72,11 @@ export async function dismissCoachProposalAction(
     if (proposal.status === 'applied') return { ok: false, error: 'Already applied.' }
     if (proposal.status === 'dismissed') return { ok: true }
 
-    await updateMessageProposal(messageId, userId, { ...proposal, status: 'dismissed' })
+    // Only a still-pending proposal is dismissed, so a Confirm tapped at the
+    // same moment can't be overwritten.
+    const dismissed = await transitionProposalStatus(messageId, userId, proposalId, { from: 'pending', to: 'dismissed' })
     revalidateAll()
-    return { ok: true }
+    return dismissed ? { ok: true } : { ok: false, error: 'Already applied.' }
   } catch (error: unknown) {
     console.error(`Failed to dismiss coach proposal ${proposalId}:`, error)
     return { ok: false, error: 'Couldn\'t update that; try again.' }

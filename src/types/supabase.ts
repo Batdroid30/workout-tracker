@@ -695,8 +695,16 @@ export type Database = {
         Returns: Json
       }
       claim_coach_message: {
-        Args: { p_user_id: string; p_time_zone: string; p_daily_limit: number }
+        Args: { p_user_id: string; p_daily_limit: number }
         Returns: string | null
+      }
+      transition_coach_proposal: {
+        Args: { p_message_id: string; p_proposal_id: string; p_from: string; p_to: string }
+        Returns: boolean
+      }
+      release_coach_message: {
+        Args: { p_usage_id: string }
+        Returns: undefined
       }
       record_coach_tokens: {
         Args: { p_usage_id: string; p_tokens_in: number; p_tokens_out: number }

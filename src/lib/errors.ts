@@ -35,7 +35,7 @@ export class CoachError extends Error {
 
 export class CoachRateLimitError extends CoachError {
   constructor(public readonly resetAt: Date) {
-    super('Daily coach message limit reached. Resets at midnight.')
+    super('Coach message limit reached (10 in 24 hours). Try again later.')
     this.name = 'CoachRateLimitError'
   }
 }

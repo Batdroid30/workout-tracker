@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   saveActiveWorkout: vi.fn(),
   evaluateAndSavePRs: vi.fn(),
   evaluateAndSaveAllPRs: vi.fn(),
+  getPRsHeldBySets: vi.fn(),
   deleteWorkout: vi.fn(),
   revalidateAll: vi.fn(),
   getSupabaseServer: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('@/lib/data/workouts', () => ({
 vi.mock('@/lib/data/stats', () => ({
   evaluateAndSavePRs: mocks.evaluateAndSavePRs,
   evaluateAndSaveAllPRs: mocks.evaluateAndSaveAllPRs,
+  getPRsHeldBySets: mocks.getPRsHeldBySets,
 }))
 vi.mock('@/lib/data/training-cycle', () => ({ getTrainingCycle: mocks.getTrainingCycle }))
 vi.mock('@/lib/cache', () => ({ revalidateAll: mocks.revalidateAll }))
@@ -65,6 +67,30 @@ describe('finishWorkoutAction', () => {
 
     expect(result.success).toBe(true)
     expect(mocks.saveActiveWorkout).toHaveBeenCalledWith(userId, expect.objectContaining({ title: validWorkout.title }), { weekType: null, isDeload: null })
+  })
+
+  // A retried Finish finds the session already saved; its PRs were recorded
+  // by the first attempt, so re-evaluating finds none. Report the ones the
+  // workout holds instead.
+  it('reports the PRs the workout already holds when the session was saved before', async () => {
+    const heldPRs = [{ exerciseName: 'Bench', prType: 'best_weight', oldValue: null, newValue: 100 }]
+    mocks.saveActiveWorkout.mockResolvedValue({ workout: savedWorkout, savedSets, alreadySaved: true })
+    mocks.evaluateAndSavePRs.mockResolvedValue([])
+    mocks.getPRsHeldBySets.mockResolvedValue(heldPRs)
+
+    const result = await finishWorkoutAction(validWorkout)
+
+    expect(result).toEqual({ success: true, workoutId: savedWorkout.id, prs: heldPRs, alreadySaved: true })
+    expect(mocks.getPRsHeldBySets).toHaveBeenCalledWith(userId, savedSets)
+  })
+
+  it('passes on which exercises were skipped because they were deleted', async () => {
+    mocks.saveActiveWorkout.mockResolvedValue({ workout: savedWorkout, savedSets, alreadySaved: false, skippedExerciseNames: ['Cable Fly'] })
+    mocks.evaluateAndSavePRs.mockResolvedValue([])
+
+    const result = await finishWorkoutAction(validWorkout)
+
+    expect(result).toMatchObject({ success: true, skippedExercises: ['Cable Fly'] })
   })
 
   it('returns success with PRs when both save and PR evaluation succeed', async () => {

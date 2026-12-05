@@ -3,13 +3,13 @@ import type { CoachProposal } from '@/lib/coach/proposals'
 
 vi.mock('@/lib/auth', () => ({ requireAuth: vi.fn() }))
 vi.mock('@/lib/cache', () => ({ revalidateAll: vi.fn() }))
-vi.mock('@/lib/data/coach', () => ({ getMessageProposal: vi.fn(), updateMessageProposal: vi.fn() }))
+vi.mock('@/lib/data/coach', () => ({ getMessageProposal: vi.fn(), transitionProposalStatus: vi.fn() }))
 vi.mock('@/lib/coach/apply-deps', () => ({ buildApplyDeps: vi.fn(() => ({})) }))
 vi.mock('@/lib/coach/apply-proposal', () => ({ applyProposal: vi.fn() }))
 
 import { requireAuth } from '@/lib/auth'
 import { revalidateAll } from '@/lib/cache'
-import { getMessageProposal, updateMessageProposal } from '@/lib/data/coach'
+import { getMessageProposal, transitionProposalStatus } from '@/lib/data/coach'
 import { buildApplyDeps } from '@/lib/coach/apply-deps'
 import { applyProposal } from '@/lib/coach/apply-proposal'
 import { applyCoachProposalAction, dismissCoachProposalAction } from './proposal-actions'
@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.mocked(requireAuth).mockResolvedValue({ session: { user: { id: USER_ID } }, userId: USER_ID } as Awaited<ReturnType<typeof requireAuth>>)
   vi.mocked(getMessageProposal).mockResolvedValue(PROPOSAL)
-  vi.mocked(updateMessageProposal).mockResolvedValue()
+  vi.mocked(transitionProposalStatus).mockResolvedValue(true)
 })
 
 describe('applyCoachProposalAction', () => {
@@ -53,34 +53,51 @@ describe('applyCoachProposalAction', () => {
     expect(result).toEqual({ status: 'applied', href: '/routines/r-1/edit' })
   })
 
-  it('marks the proposal applied and revalidates after a successful apply', async () => {
+  it('claims the proposal before applying it, and revalidates', async () => {
     vi.mocked(applyProposal).mockResolvedValue({ status: 'applied', href: '/routines/r-1/edit' })
 
     await applyCoachProposalAction('m-1', 'p-1')
 
-    expect(updateMessageProposal).toHaveBeenCalledWith('m-1', USER_ID, { ...PROPOSAL, status: 'applied' })
+    expect(transitionProposalStatus).toHaveBeenCalledTimes(1)
+    expect(transitionProposalStatus).toHaveBeenCalledWith('m-1', USER_ID, 'p-1', { from: 'pending', to: 'applied' })
+    expect(vi.mocked(transitionProposalStatus).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(applyProposal).mock.invocationCallOrder[0])
     expect(revalidateAll).toHaveBeenCalled()
   })
 
-  it('still reports applied when only the status write fails, so the lifter does not confirm again', async () => {
-    vi.mocked(applyProposal).mockResolvedValue({ status: 'applied', href: '/routines/r-1/edit' })
-    vi.mocked(updateMessageProposal).mockRejectedValueOnce(new Error('db down'))
+  // Two taps at once: the second finds the claim taken and applies nothing.
+  it('applies nothing when another tap already claimed the proposal', async () => {
+    vi.mocked(transitionProposalStatus).mockResolvedValue(false)
 
-    const result = await applyCoachProposalAction('m-1', 'p-1')
-
-    expect(result).toEqual({ status: 'applied', href: '/routines/r-1/edit' })
-    expect(revalidateAll).toHaveBeenCalled()
+    expect(await applyCoachProposalAction('m-1', 'p-1')).toEqual({ status: 'already_applied' })
+    expect(applyProposal).not.toHaveBeenCalled()
   })
 
   it.each([
     { status: 'stale' as const, message: 'Legs changed since; ask again.' },
     { status: 'failed' as const, message: 'Couldn\'t create Legs; try again.' },
-    { status: 'already_applied' as const },
-  ])('leaves the stored status alone when the result is $status', async result => {
+  ])('hands the proposal back when the result is $status', async result => {
     vi.mocked(applyProposal).mockResolvedValue(result)
 
     expect(await applyCoachProposalAction('m-1', 'p-1')).toEqual(result)
-    expect(updateMessageProposal).not.toHaveBeenCalled()
+    expect(transitionProposalStatus).toHaveBeenLastCalledWith('m-1', USER_ID, 'p-1', { from: 'applied', to: 'pending' })
+  })
+
+  it('hands the proposal back when applying throws', async () => {
+    vi.mocked(applyProposal).mockRejectedValue(new Error('boom'))
+
+    const result = await applyCoachProposalAction('m-1', 'p-1')
+
+    expect(result.status).toBe('failed')
+    expect(transitionProposalStatus).toHaveBeenLastCalledWith('m-1', USER_ID, 'p-1', { from: 'applied', to: 'pending' })
+  })
+
+  it('answers an already-applied proposal without claiming or writing', async () => {
+    vi.mocked(getMessageProposal).mockResolvedValue({ ...PROPOSAL, status: 'applied' })
+    vi.mocked(applyProposal).mockResolvedValue({ status: 'already_applied' })
+
+    expect(await applyCoachProposalAction('m-1', 'p-1')).toEqual({ status: 'already_applied' })
+    expect(transitionProposalStatus).not.toHaveBeenCalled()
   })
 
   it('fails without applying when the message is not the caller\'s', async () => {
@@ -94,22 +111,28 @@ describe('applyCoachProposalAction', () => {
 })
 
 describe('dismissCoachProposalAction', () => {
-  it('marks a pending proposal dismissed', async () => {
+  it('dismisses a proposal only while it is still pending', async () => {
     expect(await dismissCoachProposalAction('m-1', 'p-1')).toEqual({ ok: true })
-    expect(updateMessageProposal).toHaveBeenCalledWith('m-1', USER_ID, { ...PROPOSAL, status: 'dismissed' })
+    expect(transitionProposalStatus).toHaveBeenCalledWith('m-1', USER_ID, 'p-1', { from: 'pending', to: 'dismissed' })
+  })
+
+  it('reports it applied when a Confirm got there first', async () => {
+    vi.mocked(transitionProposalStatus).mockResolvedValue(false)
+
+    expect(await dismissCoachProposalAction('m-1', 'p-1')).toEqual({ ok: false, error: 'Already applied.' })
   })
 
   it('never dismisses an applied proposal', async () => {
     vi.mocked(getMessageProposal).mockResolvedValue({ ...PROPOSAL, status: 'applied' })
 
     expect(await dismissCoachProposalAction('m-1', 'p-1')).toEqual({ ok: false, error: 'Already applied.' })
-    expect(updateMessageProposal).not.toHaveBeenCalled()
+    expect(transitionProposalStatus).not.toHaveBeenCalled()
   })
 
   it('refuses a message that is not the caller\'s', async () => {
     vi.mocked(getMessageProposal).mockResolvedValue(null)
 
     expect((await dismissCoachProposalAction('m-1', 'p-1')).ok).toBe(false)
-    expect(updateMessageProposal).not.toHaveBeenCalled()
+    expect(transitionProposalStatus).not.toHaveBeenCalled()
   })
 })

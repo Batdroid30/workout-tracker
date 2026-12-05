@@ -18,6 +18,7 @@ import {
   getConversationMessages,
   saveCoachMessage,
   recordCoachTokens,
+  releaseCoachMessage,
 } from '@/lib/data/coach'
 import type { CoachMessageMetadata, CoachStreamEvent } from '@/types/coach'
 
@@ -88,7 +89,18 @@ function loggingExecutor(
   }
 }
 
+// A failed reply shouldn't use up one of the lifter's messages. Releasing is
+// best effort: if it fails too, the message stays counted and that is logged.
+async function releaseFailedMessage(usageId: string): Promise<void> {
+  try {
+    await releaseCoachMessage(usageId)
+  } catch (error: unknown) {
+    console.error('Failed to give back coach message after a failed reply', usageId, error)
+  }
+}
+
 export async function POST(req: Request) {
+  let usageId: string | null = null
   try {
     const supabase = await getSupabaseServer()
     const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -109,12 +121,13 @@ export async function POST(req: Request) {
 
     const { message, conversationId: requestedConvId } = parseResult.data
 
-    // Counted before the coach is called, so a message that fails part-way
-    // still uses up one of the day's messages.
-    const usageId = await claimCoachMessage(user.id)
-    if (!usageId) {
+    // Claimed before the coach is called so simultaneous messages can't all
+    // pass the limit; given back below if the reply fails.
+    usageId = await claimCoachMessage(user.id)
+    const claimedUsageId = usageId
+    if (!claimedUsageId) {
       return Response.json(
-        { error: 'Daily message limit reached (10 messages/day). Resets at midnight.' },
+        { error: 'Message limit reached (10 messages in 24 hours). Try again later.' },
         { status: 429 }
       )
     }
@@ -245,8 +258,8 @@ export async function POST(req: Request) {
             },
           })
 
-          recordCoachTokens(usageId, usage.input, usage.output).catch(error => {
-            console.error('Failed to record coach tokens', usageId, error)
+          recordCoachTokens(claimedUsageId, usage.input, usage.output).catch(error => {
+            console.error('Failed to record coach tokens', claimedUsageId, error)
           })
 
           sender.send(
@@ -258,6 +271,7 @@ export async function POST(req: Request) {
           )
         } catch (streamError) {
           console.error('Claude streaming error:', streamError)
+          await releaseFailedMessage(claimedUsageId)
           sender.send(
             sseEvent({
               type: 'error',
@@ -279,8 +293,9 @@ export async function POST(req: Request) {
     })
   } catch (error: unknown) {
     console.error('Error in /api/coach/chat:', error)
+    if (usageId) await releaseFailedMessage(usageId)
     return Response.json(
-      { error: error instanceof Error ? error.message : 'Internal Server Error' },
+      { error: 'Internal server error' },
       { status: 500 }
     )
   }
