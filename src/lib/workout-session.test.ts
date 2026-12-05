@@ -10,6 +10,7 @@ import {
   parseFinishPayload,
   restLabelAfter,
   toFinishPayload,
+  toRoutineTargets,
   workoutProgress,
 } from './workout-session'
 import type { ActiveExercise, ActiveSet, ActiveWorkout } from '@/types/database'
@@ -228,5 +229,31 @@ describe('finishSituation with nothing done', () => {
     const untouched = exercise('A', { sets: [set({ weight_kg: 0, reps: 0 })] })
     expect(finishSituation({ id: null, client_id: 'session-1', title: 'Push A', started_at: new Date(), openExerciseId: null, rest: null, exercises: [untouched] }))
       .toEqual({ kind: 'empty' })
+  })
+})
+
+describe('toRoutineTargets', () => {
+  it('turns each exercise into its set count and first-set reps, in order', () => {
+    const targets = toRoutineTargets([
+      exercise('bench', { sets: [set({ reps: 6 }), set({ reps: 5 }), set({ reps: 5 })] }),
+      exercise('fly', { sets: [set({ reps: 12 })] }),
+    ])
+
+    expect(targets).toEqual([
+      { exercise_id: 'ex-bench', target_sets: 3, target_reps: 6 },
+      { exercise_id: 'ex-fly', target_sets: 1, target_reps: 12 },
+    ])
+  })
+
+  it('falls back to 3 × 10 when an exercise has no sets or no reps', () => {
+    const targets = toRoutineTargets([
+      exercise('bench', { sets: [] }),
+      exercise('fly', { sets: [set({ reps: 0 })] }),
+    ])
+
+    expect(targets).toEqual([
+      { exercise_id: 'ex-bench', target_sets: 3, target_reps: 10 },
+      { exercise_id: 'ex-fly', target_sets: 1, target_reps: 10 },
+    ])
   })
 })

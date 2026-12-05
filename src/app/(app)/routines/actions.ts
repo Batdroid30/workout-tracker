@@ -1,8 +1,9 @@
 'use server'
 
 import { requireAuth } from '@/lib/auth'
-import { createRoutine, deleteRoutine, updateRoutine, CreateRoutineInput } from '@/lib/data/routines'
-import { getSupabaseServer } from '@/lib/supabase/server'
+import { z } from 'zod'
+import { createRoutine, deleteRoutine, getOwnedRoutine, updateRoutine, CreateRoutineInput } from '@/lib/data/routines'
+import { carryProgressionSettings, type RoutineTarget } from '@/lib/routine-update'
 import { revalidateAll } from '@/lib/cache'
 
 export async function createRoutineAction(input: CreateRoutineInput) {
@@ -21,29 +22,26 @@ export async function deleteRoutineAction(routineId: string) {
   revalidateAll()
 }
 
-export async function updateRoutineExercisesAction(routineId: string, exercises: any[]) {
-  const { userId, session } = await requireAuth()
-  const supabase = await getSupabaseServer()
+const RoutineTargetsSchema = z.array(z.object({
+  exercise_id: z.string().min(1),
+  target_sets: z.number().int().min(1).max(100),
+  target_reps: z.number().int().min(1).max(100),
+})).max(100)
 
-  const { error: delError } = await supabase
-    .from('routine_exercises')
-    .delete()
-    .eq('routine_id', routineId)
+export async function updateRoutineExercisesAction(routineId: string, targets: RoutineTarget[]) {
+  const { userId } = await requireAuth()
+  const validTargets = RoutineTargetsSchema.parse(targets)
 
-  if (delError) throw new Error(delError.message)
+  const routine = await getOwnedRoutine(routineId, userId)
+  if (!routine) throw new Error('Routine not found')
 
-  const newExercises = exercises.map((ex, index) => ({
-    routine_id:   routineId,
-    exercise_id:  ex.exercise.id,
-    order_index:  index,
-    target_sets:  ex.sets.length || 3,
-    target_reps:  ex.sets[0]?.reps || 10,
-  }))
-
-  if (newExercises.length > 0) {
-    const { error: insError } = await supabase.from('routine_exercises').insert(newExercises)
-    if (insError) throw new Error(insError.message)
-  }
+  // Goes through updateRoutine rather than a bare delete + insert because it
+  // puts the old exercises back if the new ones fail to save.
+  await updateRoutine(routineId, userId, {
+    title: routine.title,
+    notes: routine.notes ?? undefined,
+    exercises: carryProgressionSettings(validTargets, routine.rows),
+  })
 
   revalidateAll()
 }
