@@ -216,7 +216,11 @@ export async function updateRoutine(routineId: string, userId: string, input: Cr
       // Insert failed — restore the snapshot to avoid leaving the routine with no exercises.
       if (snapshot && snapshot.length > 0) {
         const restoreRows = (snapshot as any[]).map(r => ({ ...r, routine_id: routineId }))
-        await supabase.from('routine_exercises').insert(restoreRows as any)
+        const { error: restoreErr } = await supabase.from('routine_exercises').insert(restoreRows as any)
+        if (restoreErr) {
+          console.error('Failed to restore routine exercises after a failed update:', restoreErr.message)
+          throw new DatabaseError('Failed to add new routine exercises, and the previous exercises could not be restored', exercisesErr)
+        }
       }
       throw new DatabaseError('Failed to add new routine exercises — previous exercises restored', exercisesErr)
     }
