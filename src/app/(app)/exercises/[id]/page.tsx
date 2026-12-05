@@ -27,6 +27,10 @@ export default async function ExerciseDetailsPage({ params }: { params: Promise<
 
   if (!exercise) notFound()
 
+  // Catalog exercises are shared by everyone, so only a lifter's own custom
+  // exercises can have their muscles and movement edited.
+  const isOwnCustomExercise = exercise.is_custom && exercise.created_by === userId
+
   const current1RM           = progression.length > 0 ? progression[progression.length - 1].best1RM : null
   const best1RMFromHistory   = progression.length > 0 ? Math.max(...progression.map(p => p.best1RM))   : null
   const assisted             = isAssisted(exercise.name)
@@ -66,12 +70,14 @@ export default async function ExerciseDetailsPage({ params }: { params: Promise<
                 : ''}
               {' · '}{exercise.movement_pattern}
             </p>
-            <ExerciseMetaEditor
-              exerciseId={exercise.id}
-              currentMuscleGroup={exercise.muscle_group as MuscleGroup}
-              currentMovementPattern={exercise.movement_pattern as MovementPattern}
-              currentSecondaryMuscles={(exercise.secondary_muscles ?? []) as MuscleGroup[]}
-            />
+            {isOwnCustomExercise && (
+              <ExerciseMetaEditor
+                exerciseId={exercise.id}
+                currentMuscleGroup={exercise.muscle_group as MuscleGroup}
+                currentMovementPattern={exercise.movement_pattern as MovementPattern}
+                currentSecondaryMuscles={(exercise.secondary_muscles ?? []) as MuscleGroup[]}
+              />
+            )}
           </div>
         </div>
       </div>

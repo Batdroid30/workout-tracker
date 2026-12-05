@@ -30,7 +30,7 @@ export async function updateExerciseAction(
   id: string,
   updates: UpdateExerciseMetaParams,
 ): Promise<{ success: true } | { error: string }> {
-  const { session } = await requireAuth()
+  const { userId } = await requireAuth()
 
   if (!updates.muscle_group && !updates.movement_pattern && updates.secondary_muscles === undefined) {
     return { error: 'No fields to update' }
@@ -38,12 +38,17 @@ export async function updateExerciseAction(
 
   const supabase = await getSupabaseServer()
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('exercises')
     .update(updates)
     .eq('id', id)
+    .eq('created_by', userId)
+    .select('id')
 
   if (error) return { error: 'Failed to update exercise. Please try again.' }
+  // RLS turns an edit to a catalog exercise into "0 rows updated" with no
+  // error, so an empty result is the only sign the edit didn't happen.
+  if (!data || data.length === 0) return { error: 'Only your own custom exercises can be edited.' }
 
   revalidateAll()
 
