@@ -11,7 +11,7 @@ declare
   a uuid; b uuid;
   ex uuid; ex2 uuid; w uuid; we uuid; s uuid; pr uuid; rl uuid; bw uuid; rt uuid; re uuid;
   pg uuid; pd uuid; pe uuid; cc uuid; cm uuid; dl uuid;
-  catalogue_food uuid; af uuid; afs uuid; afe uuid; sm uuid; smi uuid;
+  catalogue_food uuid; af uuid; bf uuid; afs uuid; afe uuid; sm uuid; smi uuid;
   tbls text[]; cols text[]; vals text[];
   n int; i int; checks int := 0; fails text := '';
 begin
@@ -63,6 +63,9 @@ begin
   insert into public.saved_meals (user_id, name) values (a, '__rls_iso__') returning id into sm;
   insert into public.saved_meal_items (saved_meal_id, food_id, serving_label, quantity, grams, position)
     values (sm, af, '1 piece', 1, 50, 0) returning id into smi;
+  -- B's private food, for the "A can't reference it" checks.
+  insert into public.foods (name, source, kcal, protein_g, carbs_g, fat_g, created_by)
+    values ('__rls_iso_b_food__', 'user', 100, 1, 1, 1, b) returning id into bf;
 
   -- One row per user-owned table: (table, key column, A's fixture key).
   tbls := array['workouts','workout_exercises','sets','personal_records','readiness_logs','bodyweight_log',
@@ -138,6 +141,22 @@ begin
   checks := checks + 1; if n <> 0 then fails := fails || 'b_cannot_log_a_saved_meal '; end if;
   n := public.copy_meal('1900-01-01', '1900-01-02', 'lunch');
   checks := checks + 1; if n <> 0 then fails := fails || 'b_cannot_copy_a_meals '; end if;
+  -- Inserts B must not make into rows it doesn't own. Only an RLS denial
+  -- (42501) counts as a pass, so a typo in the fixture can't pass by erroring.
+  checks := checks + 1;
+  begin insert into public.food_servings (food_id, label, grams) values (af, 'evil', 1);
+    fails := fails || 'b_cannot_add_serving_to_a_food ';
+  exception when insufficient_privilege then null; end;
+  checks := checks + 1;
+  begin insert into public.food_servings (food_id, label, grams) values (catalogue_food, 'evil', 1);
+    fails := fails || 'b_cannot_add_serving_to_catalogue ';
+  exception when insufficient_privilege then null; end;
+  -- A catalogue food, so only the saved-meal ownership check can deny it.
+  checks := checks + 1;
+  begin insert into public.saved_meal_items (saved_meal_id, food_id, quantity, grams, position)
+    values (sm, catalogue_food, 1, 10, 1);
+    fails := fails || 'b_cannot_add_item_to_a_saved_meal ';
+  exception when insufficient_privilege then null; end;
   execute 'reset role';
 
   -- ── As A: own rows are readable, updatable, deletable; usage is append-only ──
@@ -207,6 +226,25 @@ begin
     select 1 from public.food_log_entries
     where user_id = a and logged_on = '1900-01-04' and meal = 'lunch' and food_id = af and kcal = 60)
   then fails := fails || 'b_cannot_copy_a_meals(A_control) '; end if;
+
+  -- A can't point a saved meal item or a diary entry at B's private food.
+  -- Each has a control: the same insert with a visible food (or none) succeeds.
+  checks := checks + 1;
+  begin insert into public.saved_meal_items (saved_meal_id, food_id, quantity, grams, position)
+    values (sm, bf, 1, 10, 1);
+    fails := fails || 'a_cannot_save_item_with_b_food ';
+  exception when insufficient_privilege then null; end;
+  begin insert into public.saved_meal_items (saved_meal_id, food_id, quantity, grams, position)
+    values (sm, catalogue_food, 1, 10, 1);
+  exception when others then fails := fails || 'a_cannot_save_item_with_b_food(A_control) '; end;
+  checks := checks + 1;
+  begin insert into public.food_log_entries (user_id, logged_on, meal, food_id, name, quantity, kcal, protein_g, carbs_g, fat_g)
+    values (a, '1900-01-05', 'snacks', bf, 'x', 1, 1, 0, 0, 0);
+    fails := fails || 'a_cannot_log_b_food ';
+  exception when insufficient_privilege then null; end;
+  begin insert into public.food_log_entries (user_id, logged_on, meal, food_id, name, quantity, kcal, protein_g, carbs_g, fat_g)
+    values (a, '1900-01-05', 'snacks', null, 'quick add', 1, 1, 0, 0, 0);
+  exception when others then fails := fails || 'a_cannot_log_b_food(A_control) '; end;
 
   -- Deleting a food keeps the diary's snapshot and only unlinks it.
   delete from public.foods where id = af;

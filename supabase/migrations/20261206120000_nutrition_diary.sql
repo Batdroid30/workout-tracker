@@ -16,7 +16,6 @@
 -- Rollback:
 --   drop function public.copy_meal(date, date, text);
 --   drop function public.log_saved_meal(uuid, date, text);
---   drop function public.assert_valid_diary_slot(date, text);
 --   drop function public.recent_foods(int);
 --   drop function public.search_foods(text, int);
 --   drop table public.saved_meal_items, public.saved_meals, public.food_log_entries,
@@ -37,11 +36,11 @@ create table if not exists public.foods (
   aliases     text[]  not null default '{}',
   source      text    not null check (source in ('indb', 'usda', 'user', 'off')),
   source_ref  text,
-  kcal        numeric not null,
-  protein_g   numeric not null,
-  carbs_g     numeric not null,
-  fat_g       numeric not null,
-  fiber_g     numeric,
+  kcal        numeric not null check (kcal >= 0),
+  protein_g   numeric not null check (protein_g >= 0),
+  carbs_g     numeric not null check (carbs_g >= 0),
+  fat_g       numeric not null check (fat_g >= 0),
+  fiber_g     numeric check (fiber_g is null or fiber_g >= 0),
   is_verified boolean not null default false,
   created_by  uuid references auth.users(id) on delete cascade,
   barcode     text,
@@ -68,12 +67,12 @@ create table if not exists public.food_log_entries (
   food_id       uuid    references public.foods(id) on delete set null,
   name          text    not null,
   serving_label text,
-  quantity      numeric not null,
-  grams         numeric,
-  kcal          numeric not null,
-  protein_g     numeric not null,
-  carbs_g       numeric not null,
-  fat_g         numeric not null,
+  quantity      numeric not null check (quantity > 0),
+  grams         numeric check (grams is null or grams > 0),
+  kcal          numeric not null check (kcal >= 0),
+  protein_g     numeric not null check (protein_g >= 0),
+  carbs_g       numeric not null check (carbs_g >= 0),
+  fat_g         numeric not null check (fat_g >= 0),
   created_at    timestamptz not null default now()
 );
 
@@ -89,14 +88,17 @@ create table if not exists public.saved_meal_items (
   saved_meal_id uuid    not null references public.saved_meals(id) on delete cascade,
   food_id       uuid    not null references public.foods(id) on delete cascade,
   serving_label text,
-  quantity      numeric not null,
-  grams         numeric not null,
+  quantity      numeric not null check (quantity > 0),
+  grams         numeric not null check (grams > 0),
   position      int     not null
 );
 
+-- Bounds catch typos (an extra zero) rather than judge the target.
 alter table public.profiles
-  add column if not exists calorie_target_override int,
-  add column if not exists protein_target_override int;
+  add column if not exists calorie_target_override int
+    check (calorie_target_override is null or calorie_target_override between 800 and 6000),
+  add column if not exists protein_target_override int
+    check (protein_target_override is null or protein_target_override between 20 and 400);
 
 -- ── Indexes ─────────────────────────────────────────────────────────────────
 
@@ -176,10 +178,16 @@ create policy "users delete servings of own foods" on public.food_servings
     select f.id from public.foods f
     where f.created_by = (select auth.uid()) and f.source in ('user', 'off')));
 
+-- A row may only point at a food the owner can see, so nobody can link (and
+-- later cascade through) another lifter's private food by guessing its id.
 create policy "users own food log entries" on public.food_log_entries
   for all to authenticated
   using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
+  with check (
+    user_id = (select auth.uid())
+    and (food_id is null or food_id in (
+      select f.id from public.foods f
+      where f.created_by is null or f.created_by = (select auth.uid()))));
 
 create policy "users own saved meals" on public.saved_meals
   for all to authenticated
@@ -189,13 +197,19 @@ create policy "users own saved meals" on public.saved_meals
 create policy "users own saved meal items" on public.saved_meal_items
   for all to authenticated
   using (saved_meal_id in (select m.id from public.saved_meals m where m.user_id = (select auth.uid())))
-  with check (saved_meal_id in (select m.id from public.saved_meals m where m.user_id = (select auth.uid())));
+  with check (
+    saved_meal_id in (select m.id from public.saved_meals m where m.user_id = (select auth.uid()))
+    and food_id in (
+      select f.id from public.foods f
+      where f.created_by is null or f.created_by = (select auth.uid())));
 
 -- ── RPCs ────────────────────────────────────────────────────────────────────
 
 -- Trigram match on name and aliases, plus a substring match so short or
 -- partial queries ("pan" → paneer) still hit. Own foods rank first, then foods
 -- the caller logged in the last 30 days, then closeness of the match.
+-- Queries under 2 characters return nothing: they would match most of the
+-- catalogue. %, _ and \ in the query are matched literally, not as wildcards.
 create or replace function public.search_foods(p_query text, p_limit int default 20)
 returns setof public.foods
 language sql
@@ -205,10 +219,11 @@ set search_path = public, extensions
 as $$
   select f.*
   from public.foods f
-  where (f.created_by is null or f.created_by = (select auth.uid()))
-    and (f.name % p_query
-         or public.immutable_aliases_text(f.aliases) % p_query
-         or f.name ilike '%' || p_query || '%')
+  where char_length(trim(p_query)) >= 2
+    and (f.created_by is null or f.created_by = (select auth.uid()))
+    and (f.name % trim(p_query)
+         or public.immutable_aliases_text(f.aliases) % trim(p_query)
+         or f.name ilike '%' || replace(replace(replace(trim(p_query), '\', '\\'), '%', '\%'), '_', '\_') || '%')
   order by
     (f.created_by is not distinct from (select auth.uid())) desc,
     exists (
@@ -216,10 +231,10 @@ as $$
       where e.user_id = (select auth.uid())
         and e.food_id = f.id
         and e.logged_on >= current_date - 30) desc,
-    greatest(similarity(f.name, p_query),
-             similarity(public.immutable_aliases_text(f.aliases), p_query)) desc,
+    greatest(similarity(f.name, trim(p_query)),
+             similarity(public.immutable_aliases_text(f.aliases), trim(p_query))) desc,
     f.name
-  limit least(p_limit, 50)
+  limit greatest(1, least(p_limit, 50))
 $$;
 
 -- Distinct foods by when the caller last logged them, each with the serving
@@ -261,31 +276,19 @@ as $$
   ) latest
   join public.foods f on f.id = latest.food_id
   order by latest.created_at desc
-  limit least(p_limit, 50)
-$$;
-
--- Shared guard for the two RPCs that write diary rows. The date bound allows
--- one day of slack for time zones (the DB runs in UTC); the server action
--- checks the lifter's exact local date.
-create or replace function public.assert_valid_diary_slot(p_logged_on date, p_meal text)
-returns void
-language plpgsql
-stable
-security invoker
-set search_path = public
-as $$
-begin
-  if p_meal is null or p_meal not in ('breakfast', 'lunch', 'snacks', 'dinner') then
-    raise exception 'Unknown meal: %', p_meal;
-  end if;
-  if p_logged_on is null or p_logged_on > current_date + 1 then
-    raise exception 'Cannot log food on a future date: %', p_logged_on;
-  end if;
-end;
+  limit greatest(1, least(p_limit, 50))
 $$;
 
 -- Expands a saved meal into snapshot diary entries. Only the caller's own
 -- meal is read, so another user's meal id inserts nothing. Returns rows inserted.
+--
+-- Date guards here and in copy_meal allow one day of slack for time zones (the
+-- DB runs in UTC); the server action checks the lifter's exact local date.
+-- They are inlined rather than shared: a helper would need EXECUTE granted to
+-- authenticated (these run as the caller), which would expose it as an RPC.
+--
+-- Each row's created_at is offset by its position, so the diary, which lists
+-- a meal's entries by created_at, shows them in the saved meal's order.
 create or replace function public.log_saved_meal(p_saved_meal_id uuid, p_logged_on date, p_meal text)
 returns int
 language plpgsql
@@ -295,16 +298,22 @@ as $$
 declare
   inserted_count int;
 begin
-  perform public.assert_valid_diary_slot(p_logged_on, p_meal);
+  if p_meal is null or p_meal not in ('breakfast', 'lunch', 'snacks', 'dinner') then
+    raise exception 'Unknown meal: %', p_meal;
+  end if;
+  if p_logged_on is null or p_logged_on > current_date + 1 then
+    raise exception 'Cannot log food on a future date: %', p_logged_on;
+  end if;
 
   insert into public.food_log_entries
     (user_id, logged_on, meal, food_id, name, serving_label, quantity, grams,
-     kcal, protein_g, carbs_g, fat_g)
+     kcal, protein_g, carbs_g, fat_g, created_at)
   select (select auth.uid()), p_logged_on, p_meal, f.id, f.name, i.serving_label, i.quantity, i.grams,
          round(f.kcal      * i.grams / 100, 1),
          round(f.protein_g * i.grams / 100, 1),
          round(f.carbs_g   * i.grams / 100, 1),
-         round(f.fat_g     * i.grams / 100, 1)
+         round(f.fat_g     * i.grams / 100, 1),
+         now() + i.position * interval '1 millisecond'
   from public.saved_meal_items i
   join public.saved_meals m on m.id = i.saved_meal_id
   join public.foods f       on f.id = i.food_id
@@ -317,7 +326,7 @@ end;
 $$;
 
 -- Copies the caller's entries for one meal on p_from to the same meal on p_to,
--- snapshot values unchanged. Returns rows inserted.
+-- snapshot values unchanged and in their original order. Returns rows inserted.
 create or replace function public.copy_meal(p_from date, p_to date, p_meal text)
 returns int
 language plpgsql
@@ -327,13 +336,25 @@ as $$
 declare
   inserted_count int;
 begin
-  perform public.assert_valid_diary_slot(p_to, p_meal);
+  if p_meal is null or p_meal not in ('breakfast', 'lunch', 'snacks', 'dinner') then
+    raise exception 'Unknown meal: %', p_meal;
+  end if;
+  if p_from is null or p_from > current_date + 1 then
+    raise exception 'Cannot copy from a future date: %', p_from;
+  end if;
+  if p_to is null or p_to > current_date + 1 then
+    raise exception 'Cannot log food on a future date: %', p_to;
+  end if;
+  if p_from = p_to then
+    raise exception 'Cannot copy a meal onto the same day: %', p_to;
+  end if;
 
   insert into public.food_log_entries
     (user_id, logged_on, meal, food_id, name, serving_label, quantity, grams,
-     kcal, protein_g, carbs_g, fat_g)
+     kcal, protein_g, carbs_g, fat_g, created_at)
   select (select auth.uid()), p_to, e.meal, e.food_id, e.name, e.serving_label, e.quantity, e.grams,
-         e.kcal, e.protein_g, e.carbs_g, e.fat_g
+         e.kcal, e.protein_g, e.carbs_g, e.fat_g,
+         now() + (row_number() over (order by e.created_at, e.id)) * interval '1 millisecond'
   from public.food_log_entries e
   where e.user_id = (select auth.uid())
     and e.logged_on = p_from
@@ -346,11 +367,9 @@ $$;
 
 revoke execute on function public.search_foods(text, int)               from public, anon;
 revoke execute on function public.recent_foods(int)                     from public, anon;
-revoke execute on function public.assert_valid_diary_slot(date, text)   from public, anon;
 revoke execute on function public.log_saved_meal(uuid, date, text)      from public, anon;
 revoke execute on function public.copy_meal(date, date, text)           from public, anon;
 grant execute on function public.search_foods(text, int)                to authenticated;
 grant execute on function public.recent_foods(int)                      to authenticated;
-grant execute on function public.assert_valid_diary_slot(date, text)    to authenticated;
 grant execute on function public.log_saved_meal(uuid, date, text)       to authenticated;
 grant execute on function public.copy_meal(date, date, text)            to authenticated;
