@@ -11,6 +11,7 @@ declare
   a uuid; b uuid;
   ex uuid; ex2 uuid; w uuid; we uuid; s uuid; pr uuid; rl uuid; bw uuid; rt uuid; re uuid;
   pg uuid; pd uuid; pe uuid; cc uuid; cm uuid; dl uuid;
+  catalogue_food uuid; af uuid; afs uuid; afe uuid; sm uuid; smi uuid;
   tbls text[]; cols text[]; vals text[];
   n int; i int; checks int := 0; fails text := '';
 begin
@@ -49,6 +50,19 @@ begin
   insert into public.profiles (id) values (a) on conflict (id) do nothing;
   insert into public.coach_usage (user_id, tokens_in, tokens_out) values (a, 1, 1);
   insert into storage.objects (bucket_id, name) values ('avatars', a::text || '/__rls_iso__.png');
+  -- Nutrition: a shared catalogue food, and A's own food with a serving, a diary
+  -- entry (lunch, 1900-01-01) and a saved meal. A's food is 120 kcal / 100 g.
+  insert into public.foods (name, source, source_ref, kcal, protein_g, carbs_g, fat_g, is_verified)
+    values ('__rls_iso_catalogue__', 'indb', '__rls_iso__', 100, 1, 1, 1, true) returning id into catalogue_food;
+  insert into public.foods (name, source, kcal, protein_g, carbs_g, fat_g, created_by)
+    values ('__rls_iso_food__', 'user', 120, 10, 20, 2, a) returning id into af;
+  insert into public.food_servings (food_id, label, grams) values (af, '1 piece', 50) returning id into afs;
+  insert into public.food_log_entries (user_id, logged_on, meal, food_id, name, serving_label, quantity, grams,
+                                       kcal, protein_g, carbs_g, fat_g)
+    values (a, '1900-01-01', 'lunch', af, '__rls_iso_food__', '1 piece', 1, 50, 60, 5, 10, 1) returning id into afe;
+  insert into public.saved_meals (user_id, name) values (a, '__rls_iso__') returning id into sm;
+  insert into public.saved_meal_items (saved_meal_id, food_id, serving_label, quantity, grams, position)
+    values (sm, af, '1 piece', 1, 50, 0) returning id into smi;
 
   -- One row per user-owned table: (table, key column, A's fixture key).
   tbls := array['workouts','workout_exercises','sets','personal_records','readiness_logs','bodyweight_log',
@@ -95,6 +109,35 @@ begin
   checks := checks + 1; if n <> 0 then fails := fails || 'B_sees_A_custom_exercise '; end if;
   select count(*) into n from public.get_user_exercise_frequency() f where f.exercise_id = ex;
   checks := checks + 1; if n <> 0 then fails := fails || 'B_frequency_includes_A '; end if;
+
+  -- Nutrition. Directly and through search_foods, which runs as the caller.
+  select (select count(*) from public.foods where id = af)
+       + (select count(*) from public.food_servings where id = afs)
+       + (select count(*) from public.search_foods('__rls_iso_food__') f where f.id = af)
+    into n;
+  checks := checks + 1; if n <> 0 then fails := fails || 'b_cannot_read_a_food '; end if;
+  select count(*) into n from public.food_log_entries where id = afe;
+  checks := checks + 1; if n <> 0 then fails := fails || 'b_cannot_read_a_entries '; end if;
+  update public.food_log_entries set kcal = 0 where id = afe;
+  get diagnostics n = row_count;
+  checks := checks + 1; if n <> 0 then fails := fails || 'b_cannot_update_a_entries '; end if;
+  delete from public.food_log_entries where id = afe;
+  get diagnostics n = row_count;
+  checks := checks + 1; if n <> 0 then fails := fails || 'b_cannot_delete_a_entries '; end if;
+  select (select count(*) from public.saved_meals where id = sm)
+       + (select count(*) from public.saved_meal_items where id = smi)
+    into n;
+  checks := checks + 1; if n <> 0 then fails := fails || 'b_cannot_read_a_saved_meals '; end if;
+  select (select count(*) from public.foods where id = catalogue_food)
+       + (select count(*) from public.search_foods('__rls_iso_catalogue__') f where f.id = catalogue_food)
+    into n;
+  checks := checks + 1; if n <> 2 then fails := fails || 'b_can_read_catalogue '; end if;
+  -- The A-side controls for these two are in the A section below; without them
+  -- a broken RPC that never inserts anything would pass here.
+  n := public.log_saved_meal(sm, '1900-01-01', 'lunch');
+  checks := checks + 1; if n <> 0 then fails := fails || 'b_cannot_log_a_saved_meal '; end if;
+  n := public.copy_meal('1900-01-01', '1900-01-02', 'lunch');
+  checks := checks + 1; if n <> 0 then fails := fails || 'b_cannot_copy_a_meals '; end if;
   execute 'reset role';
 
   -- ── As A: own rows are readable, updatable, deletable; usage is append-only ──
@@ -135,6 +178,43 @@ begin
   checks := checks + 1;
   begin insert into public.coach_conversations (user_id) values (a);
   exception when others then fails := fails || 'A_insert_coach_conversations '; end;
+
+  -- Nutrition. Catalogue writes are denied by RLS (42501), not by some other
+  -- error, so only insufficient_privilege counts as a pass.
+  checks := checks + 1;
+  begin insert into public.foods (name, source, kcal, protein_g, carbs_g, fat_g, created_by)
+    values ('__rls_iso_x__', 'user', 1, 1, 1, 1, null);
+    fails := fails || 'nobody_writes_catalogue(null_owner) ';
+  exception when insufficient_privilege then null; end;
+  begin insert into public.foods (name, source, kcal, protein_g, carbs_g, fat_g, created_by)
+    values ('__rls_iso_x__', 'indb', 1, 1, 1, 1, a);
+    fails := fails || 'nobody_writes_catalogue(indb_source) ';
+  exception when insufficient_privilege then null; end;
+  update public.foods set kcal = 0 where id = catalogue_food;
+  get diagnostics n = row_count;
+  if n <> 0 then fails := fails || 'nobody_writes_catalogue(update) '; end if;
+
+  -- Controls for the B-side RPC checks: A's own calls do insert, and
+  -- log_saved_meal scales per-100 g macros to the item's grams (120 × 50 / 100).
+  n := public.log_saved_meal(sm, '1900-01-03', 'dinner');
+  if n <> 1 or not exists (
+    select 1 from public.food_log_entries
+    where user_id = a and logged_on = '1900-01-03' and meal = 'dinner' and food_id = af
+      and kcal = 60 and protein_g = 5 and carbs_g = 10 and fat_g = 1)
+  then fails := fails || 'b_cannot_log_a_saved_meal(A_control) '; end if;
+  n := public.copy_meal('1900-01-01', '1900-01-04', 'lunch');
+  if n <> 1 or not exists (
+    select 1 from public.food_log_entries
+    where user_id = a and logged_on = '1900-01-04' and meal = 'lunch' and food_id = af and kcal = 60)
+  then fails := fails || 'b_cannot_copy_a_meals(A_control) '; end if;
+
+  -- Deleting a food keeps the diary's snapshot and only unlinks it.
+  delete from public.foods where id = af;
+  get diagnostics n = row_count;
+  checks := checks + 1;
+  if n <> 1 or not exists (
+    select 1 from public.food_log_entries where id = afe and food_id is null and kcal = 60)
+  then fails := fails || 'entry_survives_food_delete '; end if;
 
   -- Children first, so each delete hits exactly its own fixture row.
   -- The last two (user_exercise_preferences, profiles) have no delete policy by

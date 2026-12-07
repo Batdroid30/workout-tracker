@@ -43,6 +43,8 @@ export const getProfile = cache(async (userId: string): Promise<Profile | null> 
     height_cm:        null,
     age_years:        null,
     sex:              null,
+    calorie_target_override: null,
+    protein_target_override: null,
   }
 })
 
