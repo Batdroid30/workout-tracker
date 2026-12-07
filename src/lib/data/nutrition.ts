@@ -406,16 +406,45 @@ async function upsertSavedMealRow(userId: string, name: string, id?: string): Pr
   return data.id
 }
 
+// Inserts the new items before removing the old ones, so a rejected insert (for example RLS
+// refusing a food the lifter cannot see) leaves an existing meal exactly as it was.
+async function insertMealItems(mealId: string, items: SavedMealInput['items']): Promise<string[]> {
+  const supabase = await getSupabaseServer()
+  const { data, error } = await supabase
+    .from('saved_meal_items')
+    .insert(items.map((item, position) => ({ ...item, saved_meal_id: mealId, position })))
+    .select('id')
+  if (error) throw new DatabaseError('Failed to save meal items', error)
+  return (data ?? []).map(row => row.id)
+}
+
+async function deleteOtherMealItems(mealId: string, keepIds: string[]): Promise<void> {
+  const supabase = await getSupabaseServer()
+  const { error } = await supabase
+    .from('saved_meal_items')
+    .delete()
+    .eq('saved_meal_id', mealId)
+    .not('id', 'in', `(${keepIds.join(',')})`)
+  if (error) throw new DatabaseError('Failed to remove replaced saved meal items', error)
+}
+
+// A meal created by this call is removed again if its items are rejected, so no empty meal remains.
+async function discardNewMeal(userId: string, mealId: string): Promise<void> {
+  const supabase = await getSupabaseServer()
+  const { error } = await supabase.from('saved_meals').delete().eq('user_id', userId).eq('id', mealId)
+  if (error) throw new DatabaseError('Failed to clean up an unsaved meal', error)
+}
+
 export async function saveMeal(userId: string, input: SavedMealInput, id?: string): Promise<string> {
   const mealId = await upsertSavedMealRow(userId, input.name, id)
-  const supabase = await getSupabaseServer()
-  const { error: deleteError } = await supabase.from('saved_meal_items').delete().eq('saved_meal_id', mealId)
-  if (deleteError) throw new DatabaseError('Failed to clear saved meal items', deleteError)
-
-  const { error } = await supabase.from('saved_meal_items').insert(
-    input.items.map((item, position) => ({ ...item, saved_meal_id: mealId, position })),
-  )
-  if (error) throw new DatabaseError('Failed to save meal items', error)
+  let newItemIds: string[]
+  try {
+    newItemIds = await insertMealItems(mealId, input.items)
+  } catch (error) {
+    if (!id) await discardNewMeal(userId, mealId)
+    throw error
+  }
+  await deleteOtherMealItems(mealId, newItemIds)
   return mealId
 }
 
