@@ -107,6 +107,142 @@ export type Database = {
         }
         Relationships: []
       }
+      food_log_entries: {
+        Row: {
+          carbs_g: number
+          created_at: string
+          fat_g: number
+          food_id: string | null
+          grams: number | null
+          id: string
+          kcal: number
+          logged_on: string
+          meal: string
+          name: string
+          protein_g: number
+          quantity: number
+          serving_label: string | null
+          user_id: string
+        }
+        Insert: {
+          carbs_g: number
+          created_at?: string
+          fat_g: number
+          food_id?: string | null
+          grams?: number | null
+          id?: string
+          kcal: number
+          logged_on: string
+          meal: string
+          name: string
+          protein_g: number
+          quantity: number
+          serving_label?: string | null
+          user_id: string
+        }
+        Update: {
+          carbs_g?: number
+          created_at?: string
+          fat_g?: number
+          food_id?: string | null
+          grams?: number | null
+          id?: string
+          kcal?: number
+          logged_on?: string
+          meal?: string
+          name?: string
+          protein_g?: number
+          quantity?: number
+          serving_label?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "food_log_entries_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      food_servings: {
+        Row: {
+          food_id: string
+          grams: number
+          id: string
+          label: string
+        }
+        Insert: {
+          food_id: string
+          grams: number
+          id?: string
+          label: string
+        }
+        Update: {
+          food_id?: string
+          grams?: number
+          id?: string
+          label?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "food_servings_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      foods: {
+        Row: {
+          aliases: string[]
+          barcode: string | null
+          carbs_g: number
+          created_by: string | null
+          fat_g: number
+          fiber_g: number | null
+          id: string
+          is_verified: boolean
+          kcal: number
+          name: string
+          protein_g: number
+          source: string
+          source_ref: string | null
+        }
+        Insert: {
+          aliases?: string[]
+          barcode?: string | null
+          carbs_g: number
+          created_by?: string | null
+          fat_g: number
+          fiber_g?: number | null
+          id?: string
+          is_verified?: boolean
+          kcal: number
+          name: string
+          protein_g: number
+          source: string
+          source_ref?: string | null
+        }
+        Update: {
+          aliases?: string[]
+          barcode?: string | null
+          carbs_g?: number
+          created_by?: string | null
+          fat_g?: number
+          fiber_g?: number | null
+          id?: string
+          is_verified?: boolean
+          kcal?: number
+          name?: string
+          protein_g?: number
+          source?: string
+          source_ref?: string | null
+        }
+        Relationships: []
+      }
       personal_records: {
         Row: {
           achieved_at: string
@@ -195,6 +331,8 @@ export type Database = {
           phase_started_at: string | null
           cycle_started_at: string | null
           break_prompt_dismissed_at: string | null
+          calorie_target_override: number | null
+          protein_target_override: number | null
           rest_timer_seconds: number
           training_goal: string | null
           training_phase: string | null
@@ -204,9 +342,11 @@ export type Database = {
         }
         Insert: {
           avatar_url?: string | null
+          calorie_target_override?: number | null
           experience_level?: string | null
           first_name?: string | null
           id: string
+          protein_target_override?: number | null
           last_name?: string | null
           phase_started_at?: string | null
           cycle_started_at?: string | null
@@ -220,9 +360,11 @@ export type Database = {
         }
         Update: {
           avatar_url?: string | null
+          calorie_target_override?: number | null
           experience_level?: string | null
           first_name?: string | null
           id?: string
+          protein_target_override?: number | null
           last_name?: string | null
           phase_started_at?: string | null
           cycle_started_at?: string | null
@@ -402,6 +544,72 @@ export type Database = {
           id?: string
           notes?: string | null
           title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      saved_meal_items: {
+        Row: {
+          food_id: string
+          grams: number
+          id: string
+          position: number
+          quantity: number
+          saved_meal_id: string
+          serving_label: string | null
+        }
+        Insert: {
+          food_id: string
+          grams: number
+          id?: string
+          position: number
+          quantity: number
+          saved_meal_id: string
+          serving_label?: string | null
+        }
+        Update: {
+          food_id?: string
+          grams?: number
+          id?: string
+          position?: number
+          quantity?: number
+          saved_meal_id?: string
+          serving_label?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_meal_items_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saved_meal_items_saved_meal_id_fkey"
+            columns: ["saved_meal_id"]
+            isOneToOne: false
+            referencedRelation: "saved_meals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      saved_meals: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
           user_id?: string
         }
         Relationships: []
@@ -723,6 +931,58 @@ export type Database = {
           exercise_id: string
           set_count: number
         }[]
+      }
+      copy_meal: {
+        Args: { p_from: string; p_meal: string; p_to: string }
+        Returns: number
+      }
+      log_saved_meal: {
+        Args: { p_logged_on: string; p_meal: string; p_saved_meal_id: string }
+        Returns: number
+      }
+      recent_foods: {
+        Args: { p_limit?: number }
+        Returns: {
+          aliases: string[]
+          barcode: string
+          carbs_g: number
+          created_by: string
+          fat_g: number
+          fiber_g: number
+          id: string
+          is_verified: boolean
+          kcal: number
+          name: string
+          protein_g: number
+          quantity: number
+          serving_label: string
+          source: string
+          source_ref: string
+        }[]
+      }
+      search_foods: {
+        Args: { p_limit?: number; p_query: string }
+        Returns: {
+          aliases: string[]
+          barcode: string | null
+          carbs_g: number
+          created_by: string | null
+          fat_g: number
+          fiber_g: number | null
+          id: string
+          is_verified: boolean
+          kcal: number
+          name: string
+          protein_g: number
+          source: string
+          source_ref: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "foods"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
     }
     Enums: {
