@@ -22,12 +22,14 @@ import { revalidatePath } from 'next/cache'
 import { requireAuth } from '@/lib/auth'
 import { getLifterToday } from '@/lib/time-zone'
 import { updateProfile } from '@/lib/data/profile'
-import { addEntry, copyMeal, getFood, quickAdd } from '@/lib/data/nutrition'
+import { addEntry, copyMeal, deleteEntry, getFood, quickAdd, saveMeal } from '@/lib/data/nutrition'
 import { DatabaseError } from '@/lib/errors'
 import {
   addEntryAction,
   copyMealAction,
+  deleteEntryAction,
   quickAddAction,
+  saveMealAction,
   saveTargetOverridesAction,
 } from './actions'
 
@@ -131,5 +133,23 @@ describe('saveTargetOverridesAction', () => {
     })
     expect(revalidatePath).toHaveBeenCalledWith('/progress')
     expect(revalidatePath).toHaveBeenCalledWith('/account')
+  })
+})
+
+describe('id validation', () => {
+  it('rejects a non-uuid saved meal id without saving', async () => {
+    const meal = { name: 'Lunch', items: [{ food_id: FOOD_ID, serving_label: null, quantity: 1, grams: 100 }] }
+
+    const result = await saveMealAction(meal, 'not-a-uuid')
+
+    expect(result.success).toBe(false)
+    expect(saveMeal).not.toHaveBeenCalled()
+  })
+
+  it('rejects a non-uuid entry id on delete', async () => {
+    const result = await deleteEntryAction('not-a-uuid')
+
+    expect(result.success).toBe(false)
+    expect(deleteEntry).not.toHaveBeenCalled()
   })
 })

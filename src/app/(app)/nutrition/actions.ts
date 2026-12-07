@@ -110,9 +110,13 @@ export async function createFoodAction(input: unknown): Promise<ActionResult<Foo
   })
 }
 
-export async function saveMealAction(input: unknown, id?: string): Promise<ActionResult<string>> {
+export async function saveMealAction(input: unknown, id?: unknown): Promise<ActionResult<string>> {
   return runAuthed('saveMealAction', async (userId) => {
-    const savedMealId = await saveMeal(userId, SavedMealSchema.parse(input), id)
+    const savedMealId = await saveMeal(
+      userId,
+      SavedMealSchema.parse(input),
+      z.string().uuid().optional().parse(id),
+    )
     revalidateDiary()
     return savedMealId
   })
