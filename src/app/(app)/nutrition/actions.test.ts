@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/auth', () => ({ requireAuth: vi.fn() }))
+vi.mock('@/lib/time-zone', () => ({ getLifterToday: vi.fn() }))
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/lib/data/profile', () => ({ updateProfile: vi.fn() }))
+vi.mock('@/lib/data/nutrition', () => ({
+  addEntry: vi.fn(),
+  quickAdd: vi.fn(),
+  updateEntry: vi.fn(),
+  deleteEntry: vi.fn(),
+  getFood: vi.fn(),
+  createFood: vi.fn(),
+  saveMeal: vi.fn(),
+  deleteSavedMeal: vi.fn(),
+  logSavedMeal: vi.fn(),
+  copyMeal: vi.fn(),
+  searchFoods: vi.fn(),
+}))
+
+import { revalidatePath } from 'next/cache'
+import { requireAuth } from '@/lib/auth'
+import { getLifterToday } from '@/lib/time-zone'
+import { updateProfile } from '@/lib/data/profile'
+import { addEntry, copyMeal, getFood, quickAdd } from '@/lib/data/nutrition'
+import { DatabaseError } from '@/lib/errors'
+import {
+  addEntryAction,
+  copyMealAction,
+  quickAddAction,
+  saveTargetOverridesAction,
+} from './actions'
+
+const SESSION_USER_ID = 'session-user'
+const FOOD_ID = '11111111-1111-4111-8111-111111111111'
+const food = { id: FOOD_ID, name: 'Rice' }
+
+const validEntry = {
+  food_id: FOOD_ID,
+  logged_on: '2026-12-05',
+  meal: 'lunch',
+  serving_label: null,
+  quantity: 1,
+  grams: 150,
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(requireAuth).mockResolvedValue({
+    session: { user: { id: SESSION_USER_ID, email: undefined } },
+    userId: SESSION_USER_ID,
+  })
+  vi.mocked(getLifterToday).mockResolvedValue('2026-12-05')
+})
+
+describe('addEntryAction', () => {
+  it('rejects a future date without writing', async () => {
+    const result = await addEntryAction({ ...validEntry, logged_on: '2026-12-06' })
+
+    expect(result).toEqual({ success: false, error: "Can't log food for a future day." })
+    expect(addEntry).not.toHaveBeenCalled()
+  })
+
+  it('writes with the session user id and revalidates', async () => {
+    vi.mocked(getFood).mockResolvedValue(food as never)
+
+    const result = await addEntryAction({ ...validEntry, user_id: 'attacker' })
+
+    expect(result).toEqual({ success: true, data: undefined })
+    expect(addEntry).toHaveBeenCalledWith(SESSION_USER_ID, expect.objectContaining({ food }))
+    expect(revalidatePath).toHaveBeenCalledWith('/nutrition', 'layout')
+    expect(revalidatePath).toHaveBeenCalledWith('/dashboard')
+  })
+
+  it('reports a missing food', async () => {
+    vi.mocked(getFood).mockResolvedValue(null)
+
+    const result = await addEntryAction(validEntry)
+
+    expect(result).toEqual({ success: false, error: 'That food is no longer available.' })
+    expect(addEntry).not.toHaveBeenCalled()
+  })
+
+  it('hides raw database messages', async () => {
+    vi.mocked(getFood).mockResolvedValue(food as never)
+    vi.mocked(addEntry).mockRejectedValue(new DatabaseError('relation "x" exploded'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await addEntryAction(validEntry)
+
+    expect(result).toEqual({ success: false, error: "Couldn't save that. Try again." })
+  })
+
+  it('lets the login redirect through', async () => {
+    const redirectToLogin = Object.assign(new Error('NEXT_REDIRECT'), { digest: 'NEXT_REDIRECT;replace;/login;307;' })
+    vi.mocked(requireAuth).mockRejectedValueOnce(redirectToLogin)
+
+    await expect(addEntryAction(validEntry)).rejects.toBe(redirectToLogin)
+  })
+})
+
+describe('quickAddAction', () => {
+  it('returns a validation error for non-numeric kcal', async () => {
+    const result = await quickAddAction({ kcal: 'abc' })
+
+    expect(result.success).toBe(false)
+    expect(quickAdd).not.toHaveBeenCalled()
+  })
+})
+
+describe('copyMealAction', () => {
+  it('rejects a future target day', async () => {
+    const result = await copyMealAction({ from: '2026-12-04', to: '2026-12-06', meal: 'lunch' })
+
+    expect(result).toEqual({ success: false, error: "Can't log food for a future day." })
+    expect(copyMeal).not.toHaveBeenCalled()
+  })
+})
+
+describe('saveTargetOverridesAction', () => {
+  it('saves through updateProfile and revalidates progress and account', async () => {
+    const result = await saveTargetOverridesAction({
+      calorie_target_override: 2500,
+      protein_target_override: null,
+    })
+
+    expect(result.success).toBe(true)
+    expect(updateProfile).toHaveBeenCalledWith(SESSION_USER_ID, {
+      calorie_target_override: 2500,
+      protein_target_override: null,
+    })
+    expect(revalidatePath).toHaveBeenCalledWith('/progress')
+    expect(revalidatePath).toHaveBeenCalledWith('/account')
+  })
+})
