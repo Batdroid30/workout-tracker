@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   addEntryAction,
@@ -9,7 +9,7 @@ import {
   quickAddAction,
 } from '@/app/(app)/nutrition/actions'
 import { OFFLINE_MESSAGE, isOffline, useOnlineAction, type OnlineAction } from '@/hooks/useOnlineAction'
-import { useDialog } from '@/providers/DialogProvider'
+import { useConfirmOnce, type ConfirmOptions } from '@/hooks/useConfirmOnce'
 import { useToast } from '@/providers/ToastProvider'
 import type { EntryAmount } from '@/lib/nutrition/entry-edit'
 import type { DiaryTarget } from '@/lib/nutrition/food-forms'
@@ -25,30 +25,12 @@ export interface AddFoodActions {
   createFood: (input: CreateFoodInput, onCreated: (food: Food) => void) => void
 }
 
-type ConfirmOptions = Parameters<ReturnType<typeof useDialog>['confirm']>[0]
-
 function savedMealConfirmOptions(savedMeal: SavedMeal, meal: Meal): ConfirmOptions {
   const count = savedMeal.items.length
   return {
     title: `Log ${savedMeal.name}?`,
     description: `Adds its ${count} ${count === 1 ? 'food' : 'foods'} to ${MEAL_LABELS[meal]}.`,
     confirmText: 'Log meal',
-  }
-}
-
-// Asks one question at a time. A ref, not state: a double tap lands in the same frame,
-// before any state update renders, and would otherwise stack two dialogs.
-function useConfirmOnce(): (options: ConfirmOptions) => Promise<boolean> {
-  const dialog = useDialog()
-  const isAsking = useRef(false)
-  return async options => {
-    if (isAsking.current) return false
-    isAsking.current = true
-    try {
-      return await dialog.confirm(options)
-    } finally {
-      isAsking.current = false
-    }
   }
 }
 

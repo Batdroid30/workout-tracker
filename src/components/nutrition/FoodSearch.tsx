@@ -11,7 +11,7 @@ import type { Food, SavedMeal } from '@/types/nutrition'
 import { FoodBrowser } from './FoodBrowser'
 import { SearchResults } from './SearchResults'
 
-interface FoodSearchProps {
+interface BrowseModeProps {
   recents: RecentFood[]
   savedMeals: SavedMeal[]
   myFoods: Food[]
@@ -19,11 +19,24 @@ interface FoodSearchProps {
   onPickSavedMeal: (meal: SavedMeal) => void
 }
 
+// Pick mode only searches, for choosing a single food (a saved meal's items).
+interface PickModeProps {
+  onPick: (food: Food) => void
+}
+
+type FoodSearchProps = BrowseModeProps | PickModeProps
+
+function BeforeSearch(props: FoodSearchProps) {
+  if ('onPick' in props) return <p className="t-caption px-1 py-3">Type a food&apos;s name to find it.</p>
+  return <FoodBrowser {...props} />
+}
+
 // Until the lifter has typed enough to search, the Recent / Saved meals / My foods lists show instead.
-export function FoodSearch({ onPickFood, ...lists }: FoodSearchProps) {
+export function FoodSearch(props: FoodSearchProps) {
   const [query, setQuery] = useState('')
   const search = useFoodSearch(query)
   const isSearching = query.trim().length >= MIN_SEARCH_LENGTH
+  const pickFood = (food: Food) => ('onPick' in props ? props.onPick(food) : props.onPickFood({ food }))
 
   return (
     <div className="space-y-3">
@@ -40,8 +53,8 @@ export function FoodSearch({ onPickFood, ...lists }: FoodSearchProps) {
         />
       </div>
       {isSearching
-        ? <SearchResults state={search.state} onPick={food => onPickFood({ food })} onRetry={search.retry} />
-        : <FoodBrowser {...lists} onPickFood={onPickFood} />}
+        ? <SearchResults state={search.state} onPick={pickFood} onRetry={search.retry} />
+        : <BeforeSearch {...props} />}
     </div>
   )
 }

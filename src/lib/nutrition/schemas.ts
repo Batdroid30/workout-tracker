@@ -83,9 +83,12 @@ const SavedMealItemSchema = z.object({
   grams: GramsSchema,
 })
 
+export const MAX_SAVED_MEAL_NAME_LENGTH = 60
+export const MAX_SAVED_MEAL_ITEMS = 30
+
 export const SavedMealSchema = z.object({
-  name: z.string().min(1).max(60),
-  items: z.array(SavedMealItemSchema).min(1).max(30),
+  name: z.string().min(1).max(MAX_SAVED_MEAL_NAME_LENGTH),
+  items: z.array(SavedMealItemSchema).min(1).max(MAX_SAVED_MEAL_ITEMS),
 })
 export type SavedMealInput = z.infer<typeof SavedMealSchema>
 
