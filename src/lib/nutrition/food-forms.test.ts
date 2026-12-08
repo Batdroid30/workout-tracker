@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createFoodInput, quickAddInput, type CreateFoodFields, type QuickAddFields } from './food-forms'
+import { createFoodInput, hasPartialServing, quickAddInput, type CreateFoodFields, type QuickAddFields } from './food-forms'
 
 const TARGET = { date: '2026-12-08', meal: 'snacks' as const }
 const QUICK_ADD: QuickAddFields = { label: '', kcal: '500', protein: '', carbs: '', fat: '' }
@@ -58,5 +58,24 @@ describe('createFoodInput', () => {
   it('is null without a name or calories', () => {
     expect(createFoodInput({ ...PER_100G, name: '  ' })).toBeNull()
     expect(createFoodInput({ ...PER_100G, kcal: '' })).toBeNull()
+  })
+})
+
+describe('hasPartialServing', () => {
+  it('is true when only one of the serving fields is filled in', () => {
+    expect(hasPartialServing({ ...PER_100G, servingLabel: '1 plate' })).toBe(true)
+    expect(hasPartialServing({ ...PER_100G, servingGrams: '150' })).toBe(true)
+  })
+
+  it('is false when both or neither are filled in', () => {
+    expect(hasPartialServing(PER_100G)).toBe(false)
+    expect(hasPartialServing({ ...PER_100G, servingLabel: '1 plate', servingGrams: '150' })).toBe(false)
+  })
+})
+
+describe('createFoodInput with half a serving', () => {
+  it('is null for a per-100 g food with only a serving name or only its grams', () => {
+    expect(createFoodInput({ ...PER_100G, servingLabel: '1 plate' })).toBeNull()
+    expect(createFoodInput({ ...PER_100G, servingGrams: '150' })).toBeNull()
   })
 })

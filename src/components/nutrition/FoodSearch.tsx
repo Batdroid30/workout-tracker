@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { Search } from 'lucide-react'
 import { Input } from '@/components/ui'
-import { MIN_SEARCH_LENGTH, useFoodSearch } from '@/hooks/useFoodSearch'
+import { useFoodSearch } from '@/hooks/useFoodSearch'
+import { MIN_SEARCH_LENGTH } from '@/lib/nutrition/food-search'
 import type { RecentFood } from '@/lib/data/nutrition'
 import type { FoodPick } from '@/lib/nutrition/entry-edit'
 import type { Food, SavedMeal } from '@/types/nutrition'
@@ -21,7 +22,7 @@ interface FoodSearchProps {
 // Until the lifter has typed enough to search, the Recent / Saved meals / My foods lists show instead.
 export function FoodSearch({ onPickFood, ...lists }: FoodSearchProps) {
   const [query, setQuery] = useState('')
-  const searchState = useFoodSearch(query)
+  const search = useFoodSearch(query)
   const isSearching = query.trim().length >= MIN_SEARCH_LENGTH
 
   return (
@@ -39,7 +40,7 @@ export function FoodSearch({ onPickFood, ...lists }: FoodSearchProps) {
         />
       </div>
       {isSearching
-        ? <SearchResults state={searchState} onPick={food => onPickFood({ food })} />
+        ? <SearchResults state={search.state} onPick={food => onPickFood({ food })} onRetry={search.retry} />
         : <FoodBrowser {...lists} onPickFood={onPickFood} />}
     </div>
   )

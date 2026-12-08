@@ -51,8 +51,16 @@ export function quickAddInput(fields: QuickAddFields, { date, meal }: DiaryTarge
   return result.success ? result.data : null
 }
 
-// Blank macros count as zero; a serving is kept only when both its label and weight are filled in.
+// Half a serving can't be saved, and dropping it silently would lose what the lifter typed.
+export function hasPartialServing(fields: Pick<CreateFoodFields, 'servingLabel' | 'servingGrams'>): boolean {
+  const hasLabel = parseText(fields.servingLabel) !== undefined
+  const hasGrams = parseText(fields.servingGrams) !== undefined
+  return hasLabel !== hasGrams
+}
+
+// Blank macros count as zero; a serving needs both its label and weight, or neither.
 export function createFoodInput(fields: CreateFoodFields): CreateFoodInput | null {
+  if (hasPartialServing(fields)) return null
   const servingLabel = parseText(fields.servingLabel)
   const servingGrams = parseNumber(fields.servingGrams)
   const hasServing = servingLabel !== undefined && servingGrams !== undefined

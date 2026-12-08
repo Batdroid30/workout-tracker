@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { BottomSheet, Button, ToggleChip } from '@/components/ui'
-import { createFoodInput, type CreateFoodFields } from '@/lib/nutrition/food-forms'
+import { createFoodInput, hasPartialServing, type CreateFoodFields } from '@/lib/nutrition/food-forms'
 import type { CreateFoodInput } from '@/lib/nutrition/schemas'
 import { FormField } from './FormField'
 import { MacroFields } from './MacroFields'
@@ -52,23 +52,29 @@ function ServingFields({ fields, onChange }: {
   fields: CreateFoodFields
   onChange: (key: 'servingLabel' | 'servingGrams', value: string) => void
 }) {
-  const suffix = fields.basis === 'perServing' ? '' : ' (optional)'
+  const isOptional = fields.basis === 'per100g'
+  const suffix = isOptional ? ' (optional)' : ''
   return (
-    <div className="grid grid-cols-2 gap-3">
-      <FormField
-        label={`Serving${suffix}`}
-        placeholder="1 bowl"
-        maxLength={30}
-        value={fields.servingLabel}
-        onChange={event => onChange('servingLabel', event.target.value)}
-      />
-      <FormField
-        label={`Grams${suffix}`}
-        inputMode="decimal"
-        placeholder="150"
-        value={fields.servingGrams}
-        onChange={event => onChange('servingGrams', event.target.value)}
-      />
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-3">
+        <FormField
+          label={`Serving${suffix}`}
+          placeholder="1 bowl"
+          maxLength={30}
+          value={fields.servingLabel}
+          onChange={event => onChange('servingLabel', event.target.value)}
+        />
+        <FormField
+          label={`Grams${suffix}`}
+          inputMode="decimal"
+          placeholder="150"
+          value={fields.servingGrams}
+          onChange={event => onChange('servingGrams', event.target.value)}
+        />
+      </div>
+      {isOptional && hasPartialServing(fields) && (
+        <p className="t-caption">Add both a serving name and its grams, or leave both blank.</p>
+      )}
     </div>
   )
 }
