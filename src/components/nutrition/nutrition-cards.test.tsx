@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { FoodLogEntry, Macros } from '@/types/nutrition'
+import type { ReactNode } from 'react'
+import type { Food, FoodLogEntry, Macros } from '@/types/nutrition'
 
 vi.mock('@/providers/ToastProvider', () => ({ useToast: () => ({ error: vi.fn() }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -9,9 +10,24 @@ vi.mock('@/app/(app)/nutrition/actions', () => ({
   deleteEntryAction: vi.fn(),
   copyMealAction: vi.fn(),
   saveMealAction: vi.fn(),
+  searchFoodsAction: vi.fn(),
+  addEntryAction: vi.fn(),
+  quickAddAction: vi.fn(),
+  createFoodAction: vi.fn(),
+  logSavedMealAction: vi.fn(),
+}))
+vi.mock('@/providers/DialogProvider', () => ({ useDialog: () => ({ confirm: vi.fn() }) }))
+// The real sheet waits for hydration before portalling, so static markup would be empty.
+vi.mock('@/components/ui/BottomSheet', () => ({
+  BottomSheet: ({ title, children }: { title?: string; children: ReactNode }) => (
+    <div>
+      {title}
+      {children}
+    </div>
+  ),
 }))
 
-import { DaySummaryCard, DiaryLinks, MealSection } from '.'
+import { DaySummaryCard, DiaryLinks, FoodResultRow, MealSection, QuantitySheet } from '.'
 
 const TARGETS = { calories: 2000, proteinG: 150, isCustom: false }
 
@@ -81,5 +97,50 @@ describe('DiaryLinks', () => {
     expect(markup).toContain('href="/nutrition/history"')
     expect(markup).toContain('href="/nutrition/meals"')
     expect(markup).toContain('Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central.')
+  })
+})
+
+const ROTI: Food = {
+  id: '6f1c1b9e-3333-4c8e-9d7a-000000000003',
+  name: 'Roti',
+  aliases: [],
+  source: 'indb',
+  is_verified: true,
+  created_by: null,
+  kcal: 120,
+  protein_g: 3.1,
+  carbs_g: 18.2,
+  fat_g: 3.7,
+  fiber_g: null,
+  servings: [{ id: 'serving-1', label: '1 roti', grams: 40 }],
+}
+
+describe('FoodResultRow', () => {
+  it('shows a verified food with kcal for its first serving', () => {
+    const markup = renderToStaticMarkup(<FoodResultRow food={ROTI} onPick={vi.fn()} />)
+    expect(markup).toContain('Roti')
+    expect(markup).toContain('Verified')
+    expect(markup).toContain('1 roti')
+    expect(markup).toMatch(/48<span[^>]*> kcal/)
+  })
+
+  it('marks the lifter’s own food and shows kcal per 100 g without servings', () => {
+    const mine = { ...ROTI, source: 'user' as const, is_verified: false, servings: [] }
+    const markup = renderToStaticMarkup(<FoodResultRow food={mine} onPick={vi.fn()} />)
+    expect(markup).toContain('My food')
+    expect(markup).not.toContain('Verified')
+    expect(markup).toContain('100 g')
+    expect(markup).toMatch(/120<span[^>]*> kcal/)
+  })
+})
+
+describe('QuantitySheet', () => {
+  it('previews the kcal for the chosen serving and quantity', () => {
+    const markup = renderToStaticMarkup(
+      <QuantitySheet food={ROTI} initialServing="1 roti" initialQuantity={2} onConfirm={vi.fn()} onClose={vi.fn()} />,
+    )
+    expect(markup).toContain('1 roti')
+    expect(markup).toMatch(/96<span[^>]*> kcal/)
+    expect(markup).toContain('Add')
   })
 })

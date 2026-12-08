@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   GRAMS_OPTION,
   editGrams,
+  entryAmount,
   entryUpdateInput,
   initialEntryEdit,
+  initialFoodEdit,
   previewEntryMacros,
   servingOptionsFor,
+  servingOptionsForFood,
   stepperLimits,
   switchServing,
 } from './entry-edit'
@@ -137,5 +140,66 @@ describe('entryUpdateInput', () => {
     expect(entryUpdateInput(QUICK_ADD, null, { ...initialEntryEdit(QUICK_ADD, []), amount: 2 })).toEqual({
       id: 'entry-1', serving_label: null, quantity: 2, grams: 2,
     })
+  })
+})
+
+describe('stepperLimits for heavy servings', () => {
+  it('caps the count so the entry stays within 5,000 g', () => {
+    const [bowl] = servingOptionsForFood({ ...ROTI, servings: [{ id: 's1', label: '1 pot', grams: 300 }] })
+    expect(stepperLimits(bowl).max).toBe(16.5)
+  })
+
+  it('never caps below one step', () => {
+    const [huge] = servingOptionsForFood({ ...ROTI, servings: [{ id: 's1', label: '1 sack', grams: 5000 }] })
+    expect(stepperLimits(huge)).toEqual({ step: 0.5, min: 0.5, max: 1 })
+  })
+})
+
+describe('servingOptionsForFood', () => {
+  it('lists the food servings then grams', () => {
+    expect(servingOptionsForFood(ROTI).map(option => option.text)).toEqual(['1 roti', 'Grams'])
+  })
+
+  it('offers only grams when the food has no servings', () => {
+    expect(servingOptionsForFood({ ...ROTI, servings: [] })).toEqual([GRAMS_OPTION])
+  })
+})
+
+describe('initialFoodEdit', () => {
+  const options = servingOptionsForFood(ROTI)
+
+  it('defaults to one of the first serving', () => {
+    expect(initialFoodEdit(options)).toEqual({ option: options[0], amount: 1 })
+  })
+
+  it('defaults to 100 g when the food has no servings', () => {
+    expect(initialFoodEdit([GRAMS_OPTION])).toEqual({ option: GRAMS_OPTION, amount: 100 })
+  })
+
+  it('starts on a given serving and quantity', () => {
+    expect(initialFoodEdit(options, { serving: '1 roti', quantity: 3 })).toEqual({ option: options[0], amount: 3 })
+  })
+
+  it('reads a weighed quantity back as grams', () => {
+    expect(initialFoodEdit(options, { serving: null, quantity: 1.5 })).toEqual({ option: GRAMS_OPTION, amount: 150 })
+  })
+
+  it('falls back to the default when the serving is no longer listed', () => {
+    expect(initialFoodEdit(options, { serving: '1 big roti', quantity: 2 })).toEqual({ option: options[0], amount: 1 })
+  })
+
+  it('clamps a quantity outside the stepper limits', () => {
+    expect(initialFoodEdit(options, { serving: '1 roti', quantity: 80 }).amount).toBe(50)
+  })
+})
+
+describe('entryAmount', () => {
+  it('stores grams mode as quantity = grams / 100', () => {
+    expect(entryAmount({ option: GRAMS_OPTION, amount: 37 })).toEqual({ serving_label: null, quantity: 0.37, grams: 37 })
+  })
+
+  it('stores a serving with its count and total grams', () => {
+    const [roti] = servingOptionsForFood(ROTI)
+    expect(entryAmount({ option: roti, amount: 2 })).toEqual({ serving_label: '1 roti', quantity: 2, grams: 80 })
   })
 })

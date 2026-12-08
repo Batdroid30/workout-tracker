@@ -1,5 +1,6 @@
+import { macrosForGrams, sumMacros } from './macros'
 import type { SavedMealInput } from './schemas'
-import type { FoodLogEntry } from '@/types/nutrition'
+import type { FoodLogEntry, Macros, SavedMeal } from '@/types/nutrition'
 
 type SavedMealItemInput = SavedMealInput['items'][number]
 
@@ -9,4 +10,9 @@ export function savableMealItems(entries: readonly FoodLogEntry[]): SavedMealIte
     if (entry.food_id === null || entry.grams === null) return []
     return [{ food_id: entry.food_id, serving_label: entry.serving_label, quantity: entry.quantity, grams: entry.grams }]
   })
+}
+
+// Recomputed from each food at the item's grams, so an edited food shows its current values.
+export function savedMealMacros(meal: SavedMeal): Macros {
+  return sumMacros(meal.items.map(item => macrosForGrams(item.food, item.grams)))
 }
