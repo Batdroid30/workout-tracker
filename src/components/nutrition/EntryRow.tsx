@@ -15,11 +15,14 @@ export function EntryRow({ entry, onOpen }: EntryRowProps) {
       <button
         type="button"
         onClick={() => onOpen(entry)}
-        aria-label={`Edit ${entry.name}`}
         className="focus-ring flex min-h-11 w-full items-center gap-3 py-2 text-left"
       >
         <span className="min-w-0 flex-1">
-          <span className="t-body-sm block truncate text-primary">{entry.name}</span>
+          {/* Hidden prefix rather than aria-label, so screen readers still hear the serving and kcal. */}
+          <span className="t-body-sm block truncate text-primary">
+            <span className="sr-only">Edit </span>
+            {entry.name}
+          </span>
           <span className="t-caption block truncate">{meta}</span>
         </span>
         <span className="t-value-sm shrink-0">

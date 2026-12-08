@@ -90,7 +90,8 @@ describe('MealSection', () => {
     expect(markup).toContain('1.5 katori')
     expect(markup).toContain('210')
     expect(markup).toContain('11.2 g protein')
-    expect(markup).toContain('aria-label="Edit Dal tadka"')
+    expect(markup).toContain('<span class="sr-only">Edit </span>Dal tadka')
+    expect(markup).not.toContain('aria-label="Edit Dal tadka"')
   })
 
   it('rounds unrounded saved-meal snapshots to whole kcal', () => {
