@@ -16,6 +16,11 @@ export interface OnlineActionState {
   clearError: () => void
 }
 
+export interface OnlineActionOptions {
+  // Called with every failure message, offline included; the diary screens pass toast.error.
+  onError?: (message: string) => void
+}
+
 function isOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false
 }
@@ -28,28 +33,32 @@ async function settle(action: OnlineAction): Promise<void> {
 
 // Runs a write from the diary screens: refuses offline (the form stays filled in),
 // and ignores taps while a write is in flight so a double tap never logs twice.
-export function useOnlineAction(): OnlineActionState {
+export function useOnlineAction({ onError }: OnlineActionOptions = {}): OnlineActionState {
   const [isPending, setIsPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const reportError = useCallback((message: string) => {
+    setError(message)
+    onError?.(message)
+  }, [onError])
   // A ref, not isPending: two taps in the same frame both see the stale state value.
   const inFlight = useRef(false)
 
   const run = useCallback(async (action: OnlineAction): Promise<boolean> => {
     if (inFlight.current) return false
     if (isOffline()) {
-      setError(OFFLINE_MESSAGE)
+      reportError(OFFLINE_MESSAGE)
       return false
     }
     inFlight.current = true
     setIsPending(true)
     setError(null)
     try {
-      return await runAction(() => settle(action), setError)
+      return await runAction(() => settle(action), reportError)
     } finally {
       inFlight.current = false
       setIsPending(false)
     }
-  }, [])
+  }, [reportError])
 
   const clearError = useCallback(() => setError(null), [])
 

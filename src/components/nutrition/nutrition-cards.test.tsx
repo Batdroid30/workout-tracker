@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { FoodLogEntry, Macros } from '@/types/nutrition'
 
+vi.mock('@/providers/ToastProvider', () => ({ useToast: () => ({ error: vi.fn() }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/app/(app)/nutrition/actions', () => ({
   updateEntryAction: vi.fn(),
@@ -10,7 +11,7 @@ vi.mock('@/app/(app)/nutrition/actions', () => ({
   saveMealAction: vi.fn(),
 }))
 
-import { DaySummaryCard, MealSection } from '.'
+import { DaySummaryCard, DiaryLinks, MealSection } from '.'
 
 const TARGETS = { calories: 2000, proteinG: 150, isCustom: false }
 
@@ -71,5 +72,14 @@ describe('MealSection', () => {
     expect(markup).toContain('1.5 × 1 katori')
     expect(markup).toContain('210')
     expect(markup).toContain('11.2 g protein')
+  })
+})
+
+describe('DiaryLinks', () => {
+  it('links to history and saved meals and credits the data sources', () => {
+    const markup = renderToStaticMarkup(<DiaryLinks />)
+    expect(markup).toContain('href="/nutrition/history"')
+    expect(markup).toContain('href="/nutrition/meals"')
+    expect(markup).toContain('Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central.')
   })
 })

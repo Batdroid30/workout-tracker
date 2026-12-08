@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Plus } from 'lucide-react'
 import { Card, getButtonClassName } from '@/components/ui'
 import { useOnlineAction } from '@/hooks/useOnlineAction'
+import { useToast } from '@/providers/ToastProvider'
 import { copyMealAction } from '@/app/(app)/nutrition/actions'
 import { shiftDate } from '@/lib/nutrition/dates'
 import { MEAL_LABELS } from '@/lib/nutrition/labels'
@@ -49,7 +50,8 @@ function MealKcal({ entries }: { entries: FoodLogEntry[] }) {
 export function MealSection({ meal, entries, date, hasYesterday, foods = [] }: MealSectionProps) {
   const [openEntry, setOpenEntry] = useState<FoodLogEntry | null>(null)
   const [isSavingMeal, setIsSavingMeal] = useState(false)
-  const { run, isPending, error } = useOnlineAction()
+  const toast = useToast()
+  const { run, isPending } = useOnlineAction({ onError: toast.error })
   const label = MEAL_LABELS[meal]
   const savableItems = savableMealItems(entries)
 
@@ -75,7 +77,6 @@ export function MealSection({ meal, entries, date, hasYesterday, foods = [] }: M
           {entries.map(entry => <EntryRow key={entry.id} entry={entry} onOpen={setOpenEntry} />)}
         </ul>
       )}
-      {error && <p role="alert" className="t-caption mt-2 text-negative">{error}</p>}
       <Link
         href={`/nutrition/add?date=${date}&meal=${meal}`}
         className={`${getButtonClassName({ variant: 'ghost', fullWidth: false })} mt-1`}

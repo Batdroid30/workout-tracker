@@ -26,10 +26,10 @@ vi.mock('react', async (importOriginal) => {
 import { useOnlineAction, OFFLINE_MESSAGE } from './useOnlineAction'
 
 // Each call is one render against the slot store above, which stands in for React.
-function renderOnlineAction() {
+function renderOnlineAction(onError?: (message: string) => void) {
   hookSlots.index = 0
   // eslint-disable-next-line react-hooks/rules-of-hooks -- React's hooks are mocked here, so no component is needed
-  return useOnlineAction()
+  return useOnlineAction({ onError })
 }
 
 beforeEach(() => {
@@ -84,6 +84,16 @@ describe('useOnlineAction', () => {
 
     renderOnlineAction().clearError()
     expect(renderOnlineAction().error).toBeNull()
+  })
+
+  it('passes every failure to onError, the offline copy verbatim', async () => {
+    const onError = vi.fn()
+    vi.stubGlobal('navigator', { onLine: false })
+    await renderOnlineAction(onError).run(async () => undefined)
+    vi.stubGlobal('navigator', { onLine: true })
+    await renderOnlineAction(onError).run(async () => ({ success: false, error: "Couldn't save that. Try again." }))
+
+    expect(onError.mock.calls).toEqual([[OFFLINE_MESSAGE], ["Couldn't save that. Try again."]])
   })
 
   it('resolves true for a successful action result', async () => {

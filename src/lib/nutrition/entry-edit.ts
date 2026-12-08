@@ -1,50 +1,87 @@
-import { gramsFor, macrosForGrams } from './macros'
+import { macrosForGrams } from './macros'
 import type { UpdateEntryInput } from './schemas'
 import type { Food, FoodLogEntry, Macros } from '@/types/nutrition'
 
-// label null means "weighed in grams". Grams are edited in 100 g units so the
-// 0.5-step quantity stepper stays inside the quantity cap of 50 (= 5,000 g, the grams cap).
-export interface ServingOption {
-  label: string | null
-  text: string
-  grams: number
-}
+// "grams" edits the weight directly; "serving" edits a count of the serving.
+// Weighed entries are stored as serving_label null with quantity = grams / 100.
+export type ServingOption =
+  | { kind: 'grams'; key: 'grams'; text: string }
+  | { kind: 'serving'; key: string; label: string | null; text: string; grams: number }
 
-export const PER_100G_OPTION: ServingOption = { label: null, text: '100 g', grams: 100 }
+export const GRAMS_OPTION: ServingOption = { kind: 'grams', key: 'grams', text: 'Grams' }
 
+// amount is grams for the grams option, otherwise a count of the serving.
 export interface EntryEdit {
   option: ServingOption
-  quantity: number
+  amount: number
 }
+
+export interface StepperLimits {
+  step: number
+  min: number
+  max: number
+}
+
+const GRAMS_LIMITS: StepperLimits = { step: 10, min: 1, max: 5000 }
+const SERVING_LIMITS: StepperLimits = { step: 0.5, min: 0.5, max: 50 }
+const GRAMS_PER_STORED_QUANTITY = 100
 
 function roundToOneDecimal(value: number): number {
   return Math.round(value * 10) / 10
 }
 
-// Keeps the entry's own serving selectable even if the food no longer lists it.
-export function servingOptionsFor(food: Food, entry: FoodLogEntry): ServingOption[] {
-  const named = food.servings.map(serving => ({ label: serving.label, text: serving.label, grams: serving.grams }))
-  const { serving_label: label, grams } = entry
-  if (label === null || grams === null || named.some(option => option.label === label)) {
-    return [...named, PER_100G_OPTION]
-  }
-  return [...named, { label, text: label, grams: grams / entry.quantity }, PER_100G_OPTION]
+function servingOption(label: string, grams: number): ServingOption {
+  return { kind: 'serving', key: `serving:${label}`, label, text: label, grams }
 }
 
-// Grams-mode quantity comes from grams, not the stored quantity, so either storage convention opens correctly.
-// With no options (no food to recompute from) the quantity just scales the snapshot.
+export function stepperLimits(option: ServingOption): StepperLimits {
+  return option.kind === 'grams' ? GRAMS_LIMITS : SERVING_LIMITS
+}
+
+// Labels are de-duplicated, and the entry's own serving stays selectable even if the food no longer lists it.
+export function servingOptionsFor(food: Food, entry: FoodLogEntry): ServingOption[] {
+  const labels = new Set<string>()
+  const named: ServingOption[] = []
+  for (const serving of food.servings) {
+    if (labels.has(serving.label)) continue
+    labels.add(serving.label)
+    named.push(servingOption(serving.label, serving.grams))
+  }
+  const { serving_label: label, grams } = entry
+  const isMissing = label !== null && grams !== null && !labels.has(label)
+  const kept = isMissing ? [servingOption(label, grams / entry.quantity)] : []
+  return [...named, ...kept, GRAMS_OPTION]
+}
+
+// With no options there is no food to recompute from, so the stored quantity scales the snapshot.
 export function initialEntryEdit(entry: FoodLogEntry, options: ServingOption[]): EntryEdit {
-  if (options.length === 0) return { option: PER_100G_OPTION, quantity: entry.quantity }
-  const match = options.find(option => option.label !== null && option.label === entry.serving_label)
-  if (match) return { option: match, quantity: entry.quantity }
-  const quantity = entry.grams !== null ? roundToOneDecimal(entry.grams / PER_100G_OPTION.grams) : 1
-  return { option: PER_100G_OPTION, quantity }
+  if (options.length === 0) {
+    const grams = entry.grams !== null ? entry.grams / entry.quantity : 0
+    return { option: servingOption(entry.serving_label ?? 'Serving', grams), amount: entry.quantity }
+  }
+  const match = options.find(option => option.kind === 'serving' && option.label === entry.serving_label)
+  if (match) return { option: match, amount: entry.quantity }
+  const grams = entry.grams ?? entry.quantity * GRAMS_PER_STORED_QUANTITY
+  return { option: GRAMS_OPTION, amount: roundToOneDecimal(grams) }
+}
+
+export function editGrams(edit: EntryEdit): number {
+  return edit.option.kind === 'grams' ? edit.amount : edit.amount * edit.option.grams
+}
+
+// Switching keeps the weight about the same: grams round to whole grams, servings snap to the 0.5 grid.
+export function switchServing(edit: EntryEdit, option: ServingOption): EntryEdit {
+  const grams = editGrams(edit)
+  const { min, max, step } = stepperLimits(option)
+  const raw = option.kind === 'grams' ? grams : grams / option.grams
+  const snapped = option.kind === 'grams' ? Math.round(raw) : Math.round(raw / step) * step
+  return { option, amount: Math.min(max, Math.max(min, snapped)) }
 }
 
 // Mirrors the server: food entries recompute from the food, others scale their snapshot.
 export function previewEntryMacros(entry: FoodLogEntry, food: Food | null, edit: EntryEdit): Macros {
-  if (food) return macrosForGrams(food, gramsFor(edit.quantity, edit.option.grams))
-  const scale = edit.quantity / entry.quantity
+  if (food) return macrosForGrams(food, editGrams(edit))
+  const scale = edit.amount / entry.quantity
   return {
     kcal: Math.round(entry.kcal * scale),
     protein_g: roundToOneDecimal(entry.protein_g * scale),
@@ -54,15 +91,13 @@ export function previewEntryMacros(entry: FoodLogEntry, food: Food | null, edit:
 }
 
 export function entryUpdateInput(entry: FoodLogEntry, food: Food | null, edit: EntryEdit): UpdateEntryInput {
-  if (food) {
-    return {
-      id: entry.id,
-      serving_label: edit.option.label,
-      quantity: edit.quantity,
-      grams: gramsFor(edit.quantity, edit.option.grams),
-    }
+  if (food && edit.option.kind === 'grams') {
+    return { id: entry.id, serving_label: null, quantity: edit.amount / GRAMS_PER_STORED_QUANTITY, grams: edit.amount }
+  }
+  if (food && edit.option.kind === 'serving') {
+    return { id: entry.id, serving_label: edit.option.label, quantity: edit.amount, grams: editGrams(edit) }
   }
   // Quick adds have no grams; the server ignores grams when food_id is null, but the schema needs a positive number.
-  const grams = entry.grams !== null ? entry.grams * (edit.quantity / entry.quantity) : edit.quantity
-  return { id: entry.id, serving_label: entry.serving_label, quantity: edit.quantity, grams }
+  const grams = entry.grams !== null ? entry.grams * (edit.amount / entry.quantity) : edit.amount
+  return { id: entry.id, serving_label: entry.serving_label, quantity: edit.amount, grams }
 }

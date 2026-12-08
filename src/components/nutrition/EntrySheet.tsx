@@ -4,12 +4,15 @@ import { useState } from 'react'
 import { BottomSheet, Button, NumberStepper, ToggleChip } from '@/components/ui'
 import { useOnlineAction } from '@/hooks/useOnlineAction'
 import { deleteEntryAction, updateEntryAction } from '@/app/(app)/nutrition/actions'
-import { gramsFor } from '@/lib/nutrition/macros'
+import { useToast } from '@/providers/ToastProvider'
 import {
+  editGrams,
   entryUpdateInput,
   initialEntryEdit,
   previewEntryMacros,
   servingOptionsFor,
+  stepperLimits,
+  switchServing,
   type EntryEdit,
   type ServingOption,
 } from '@/lib/nutrition/entry-edit'
@@ -22,14 +25,9 @@ interface EntrySheetProps {
   onClose: () => void
 }
 
-const QUANTITY_STEP = 0.5
-// Low enough for a 10 g weighed portion (0.1 × 100 g); the schema allows anything above 0.
-const MIN_QUANTITY = 0.1
-const MAX_QUANTITY = 50
-
-// Stepping 0.5 from a derived value like 1.37 drifts (0.8700000000000001); two decimals is plenty.
-function roundQuantity(quantity: number): number {
-  return Math.round(quantity * 100) / 100
+// Stepping from a typed value like 1.37 drifts (0.8700000000000001); two decimals is plenty.
+function roundAmount(amount: number): number {
+  return Math.round(amount * 100) / 100
 }
 
 function ServingPicker({ options, selected, onSelect }: {
@@ -42,7 +40,7 @@ function ServingPicker({ options, selected, onSelect }: {
       <p className="t-label text-secondary">Serving</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {options.map(option => (
-          <ToggleChip key={option.text} selected={option === selected} onClick={() => onSelect(option)}>
+          <ToggleChip key={option.key} selected={option.key === selected.key} onClick={() => onSelect(option)}>
             {option.text}
           </ToggleChip>
         ))}
@@ -73,11 +71,36 @@ function MacroPreview({ macros }: { macros: Macros }) {
   )
 }
 
+function AmountField({ edit, showGrams, onChange }: {
+  edit: EntryEdit
+  showGrams: boolean
+  onChange: (amount: number) => void
+}) {
+  const isGrams = edit.option.kind === 'grams'
+  const { step, min, max } = stepperLimits(edit.option)
+  const label = isGrams ? 'Weight in grams' : `Quantity${showGrams ? ` · ${Math.round(editGrams(edit))} g` : ''}`
+  return (
+    <div>
+      <p className="t-label text-secondary">{label}</p>
+      <div className="mt-2">
+        <NumberStepper
+          value={edit.amount}
+          step={step}
+          min={min}
+          max={max}
+          inputMode="decimal"
+          onChange={amount => onChange(roundAmount(amount))}
+        />
+      </div>
+    </div>
+  )
+}
+
 export function EntrySheet({ entry, food, onClose }: EntrySheetProps) {
+  const toast = useToast()
   const [options] = useState(() => (food ? servingOptionsFor(food, entry) : []))
   const [edit, setEdit] = useState<EntryEdit>(() => initialEntryEdit(entry, options))
-  const { run, isPending, error } = useOnlineAction()
-  const totalGrams = food ? Math.round(gramsFor(edit.quantity, edit.option.grams)) : null
+  const { run, isPending } = useOnlineAction({ onError: toast.error })
 
   async function handleSave() {
     if (await run(() => updateEntryAction(entryUpdateInput(entry, food, edit)))) onClose()
@@ -91,22 +114,10 @@ export function EntrySheet({ entry, food, onClose }: EntrySheetProps) {
     <BottomSheet isOpen onClose={onClose} title={entry.name}>
       <div className="space-y-5">
         {options.length > 0 && (
-          <ServingPicker options={options} selected={edit.option} onSelect={option => setEdit({ ...edit, option })} />
+          <ServingPicker options={options} selected={edit.option} onSelect={option => setEdit(switchServing(edit, option))} />
         )}
-        <div>
-          <p className="t-label text-secondary">Quantity{totalGrams !== null && ` · ${totalGrams} g`}</p>
-          <div className="mt-2">
-            <NumberStepper
-              value={edit.quantity}
-              step={QUANTITY_STEP}
-              min={MIN_QUANTITY}
-              max={MAX_QUANTITY}
-              onChange={quantity => setEdit({ ...edit, quantity: roundQuantity(quantity) })}
-            />
-          </div>
-        </div>
+        <AmountField edit={edit} showGrams={food !== null} onChange={amount => setEdit({ ...edit, amount })} />
         <MacroPreview macros={previewEntryMacros(entry, food, edit)} />
-        {error && <p role="alert" className="t-caption text-negative">{error}</p>}
         <div className="space-y-3">
           <Button onClick={handleSave} loading={isPending}>Save</Button>
           <Button variant="destructive" onClick={handleDelete} disabled={isPending}>Delete</Button>

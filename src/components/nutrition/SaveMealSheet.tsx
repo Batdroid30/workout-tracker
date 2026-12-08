@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import { BottomSheet, Button, Input } from '@/components/ui'
 import { useOnlineAction } from '@/hooks/useOnlineAction'
+import { useToast } from '@/providers/ToastProvider'
 import { saveMealAction } from '@/app/(app)/nutrition/actions'
 import type { SavedMealInput } from '@/lib/nutrition/schemas'
 
@@ -16,7 +17,8 @@ const MAX_NAME_LENGTH = 60
 
 export function SaveMealSheet({ defaultName, items, onClose }: SaveMealSheetProps) {
   const [name, setName] = useState(defaultName)
-  const { run, isPending, error } = useOnlineAction()
+  const toast = useToast()
+  const { run, isPending } = useOnlineAction({ onError: toast.error })
   const trimmedName = name.trim()
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -41,7 +43,6 @@ export function SaveMealSheet({ defaultName, items, onClose }: SaveMealSheetProp
         <p className="t-caption">
           {items.length} {items.length === 1 ? 'food' : 'foods'} from this meal. Quick adds aren&apos;t saved.
         </p>
-        {error && <p role="alert" className="t-caption text-negative">{error}</p>}
         <Button type="submit" loading={isPending} disabled={trimmedName.length === 0}>
           Save meal
         </Button>

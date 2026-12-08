@@ -7,6 +7,9 @@ const DIARY_LINKS = [
   { label: 'Saved meals', href: '/nutrition/meals' },
 ] as const
 
+// Required attribution for the seeded catalogue (see the spec's data-source table).
+const DATA_CREDIT = 'Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central.'
+
 export function DiaryLinks() {
   return (
     <footer className="space-y-3">
@@ -22,10 +25,7 @@ export function DiaryLinks() {
           </Link>
         ))}
       </Card>
-      <p className="t-caption px-1 text-tertiary">
-        Food data from the Indian Nutrient Databank (INDB, 2024), built on IFCT 2017 (ICMR-NIN),
-        and USDA FoodData Central.
-      </p>
+      <p className="t-caption px-1 text-tertiary">{DATA_CREDIT}</p>
     </footer>
   )
 }

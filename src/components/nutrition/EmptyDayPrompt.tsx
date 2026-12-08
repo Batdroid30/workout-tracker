@@ -2,6 +2,7 @@
 
 import { Button, Card } from '@/components/ui'
 import { useOnlineAction } from '@/hooks/useOnlineAction'
+import { useToast } from '@/providers/ToastProvider'
 import { copyMealAction } from '@/app/(app)/nutrition/actions'
 import { shiftDate } from '@/lib/nutrition/dates'
 import type { ActionResult } from '@/lib/nutrition/action-result'
@@ -22,7 +23,8 @@ async function copyMeals(from: string, to: string, meals: Meal[]): Promise<Actio
 }
 
 export function EmptyDayPrompt({ date, yesterdayMeals }: EmptyDayPromptProps) {
-  const { run, isPending, error } = useOnlineAction()
+  const toast = useToast()
+  const { run, isPending } = useOnlineAction({ onError: toast.error })
   const canCopy = yesterdayMeals.length > 0
 
   return (
@@ -38,7 +40,6 @@ export function EmptyDayPrompt({ date, yesterdayMeals }: EmptyDayPromptProps) {
           Copy yesterday
         </Button>
       )}
-      {error && <p role="alert" className="t-caption mt-2 text-negative">{error}</p>}
     </Card>
   )
 }
