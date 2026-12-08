@@ -27,7 +27,9 @@ vi.mock('@/components/ui/BottomSheet', () => ({
   ),
 }))
 
-import { DaySummaryCard, DiaryLinks, FoodResultRow, MealSection, QuantitySheet } from '.'
+import type { FoodSearchState } from '@/lib/nutrition/food-search'
+import { CreateFoodSheet, DaySummaryCard, DiaryLinks, FoodResultRow, MealSection, QuantitySheet } from '.'
+import { SearchResults } from './SearchResults'
 
 const TARGETS = { calories: 2000, proteinG: 150, isCustom: false }
 
@@ -85,9 +87,50 @@ describe('MealSection', () => {
       <MealSection meal="lunch" entries={[DAL]} date="2026-12-08" hasYesterday={false} />,
     )
     expect(markup).toContain('Dal tadka')
-    expect(markup).toContain('1.5 × 1 katori')
+    expect(markup).toContain('1.5 katori')
     expect(markup).toContain('210')
     expect(markup).toContain('11.2 g protein')
+    expect(markup).toContain('aria-label="Edit Dal tadka"')
+  })
+
+  it('rounds unrounded saved-meal snapshots to whole kcal', () => {
+    const fromSavedMeal = { ...DAL, kcal: 185.8, protein_g: 6.333333 }
+    const markup = renderToStaticMarkup(
+      <MealSection meal="lunch" entries={[fromSavedMeal, { ...DAL, id: 'entry-2', kcal: 161.8 }]} date="2026-12-08" hasYesterday={false} />,
+    )
+    expect(markup).not.toMatch(/\d\.\d<span[^>]*> kcal/)
+    expect(markup).toMatch(/186<span[^>]*> kcal/)
+    expect(markup).toMatch(/162<span[^>]*> kcal/)
+    expect(markup).toMatch(/348<span[^>]*> kcal/)
+    expect(markup).toContain('6.3 g protein')
+  })
+})
+
+describe('SearchResults', () => {
+  const noMatch: FoodSearchState = { status: 'done', foods: [] }
+
+  it('points to Create food when the screen has one', () => {
+    const markup = renderToStaticMarkup(<SearchResults state={noMatch} onPick={vi.fn()} onRetry={vi.fn()} />)
+    expect(markup).toContain('No foods match. Try another name, or create the food.')
+  })
+
+  it('drops the create hint where there is no Create food button', () => {
+    const markup = renderToStaticMarkup(
+      <SearchResults state={noMatch} onPick={vi.fn()} onRetry={vi.fn()} canCreateFood={false} />,
+    )
+    expect(markup).toContain('No foods match. Try another name.')
+    expect(markup).not.toContain('create the food')
+  })
+})
+
+describe('CreateFoodSheet', () => {
+  it('ties each visible label to its input', () => {
+    const markup = renderToStaticMarkup(<CreateFoodSheet isPending={false} onSubmit={vi.fn()} onClose={vi.fn()} />)
+    for (const label of ['Name', 'Calories (kcal)']) {
+      const match = markup.match(new RegExp(`<label for="([^"]+)"[^>]*><span[^>]*>${label.replace(/[()]/g, '\\$&')}</span><input[^>]*id="([^"]+)"`))
+      expect(match, label).not.toBeNull()
+      expect(match?.[1]).toBe(match?.[2])
+    }
   })
 })
 

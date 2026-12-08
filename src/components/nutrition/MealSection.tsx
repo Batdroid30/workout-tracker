@@ -8,7 +8,7 @@ import { useOnlineAction } from '@/hooks/useOnlineAction'
 import { useToast } from '@/providers/ToastProvider'
 import { copyMealAction } from '@/app/(app)/nutrition/actions'
 import { shiftDate } from '@/lib/nutrition/dates'
-import { MEAL_LABELS } from '@/lib/nutrition/labels'
+import { MEAL_LABELS, formatKcal } from '@/lib/nutrition/labels'
 import { sumMacros } from '@/lib/nutrition/macros'
 import { savableMealItems } from '@/lib/nutrition/meal-items'
 import type { Food, FoodLogEntry, Meal } from '@/types/nutrition'
@@ -41,7 +41,7 @@ function mealMenuItems({ onCopy, onSave }: {
 function MealKcal({ entries }: { entries: FoodLogEntry[] }) {
   return (
     <span className="t-value-sm">
-      {sumMacros(entries).kcal.toLocaleString('en-GB')}
+      {formatKcal(sumMacros(entries).kcal)}
       <span className="t-caption text-secondary"> kcal</span>
     </span>
   )

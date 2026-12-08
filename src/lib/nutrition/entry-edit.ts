@@ -124,8 +124,11 @@ export function editGrams(edit: EntryEdit): number {
   return edit.option.kind === 'grams' ? edit.amount : edit.amount * edit.option.grams
 }
 
-// Switching keeps the weight about the same: grams round to whole grams, servings snap to the 0.5 grid.
+// A tap on another serving means one of it ("1 katori", not the bowl's weight in katoris).
+// To or from grams keeps the weight about the same: whole grams, or servings snapped to the 0.5 grid.
 export function switchServing(edit: EntryEdit, option: ServingOption): EntryEdit {
+  if (option.key === edit.option.key) return edit
+  if (edit.option.kind === 'serving' && option.kind === 'serving') return clampEdit({ option, amount: 1 })
   const grams = editGrams(edit)
   const { step } = stepperLimits(option)
   const raw = option.kind === 'grams' ? grams : grams / option.grams

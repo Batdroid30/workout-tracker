@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { IconButton } from '@/components/ui'
-import { entryServingText } from '@/lib/nutrition/labels'
+import { entryServingText, formatKcal } from '@/lib/nutrition/labels'
 import { macrosForGrams } from '@/lib/nutrition/macros'
 import type { MealDraftItem } from '@/lib/nutrition/meal-items'
 
@@ -23,7 +23,7 @@ export function SavedMealItemRow({ item, isFirst, isLast, onEdit, onMove, onRemo
       <button type="button" onClick={onEdit} className="focus-ring min-w-0 flex-1 py-2 text-left">
         <span className="t-body-sm block truncate text-primary">{name}</span>
         <span className="t-caption block truncate">
-          {entryServingText(item)} · {kcal.toLocaleString('en-GB')} kcal
+          {entryServingText(item)} · {formatKcal(kcal)} kcal
         </span>
       </button>
       <IconButton aria-label={`Move ${name} up`} disabled={isFirst} onClick={() => onMove(-1)}>

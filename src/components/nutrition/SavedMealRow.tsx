@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { formatKcal } from '@/lib/nutrition/labels'
 import { savedMealMacros } from '@/lib/nutrition/meal-items'
 import type { SavedMeal } from '@/types/nutrition'
 
@@ -17,7 +18,7 @@ function RowContent({ meal }: { meal: SavedMeal }) {
         <span className="t-caption block truncate">{itemCount} {itemCount === 1 ? 'food' : 'foods'}</span>
       </span>
       <span className="t-value-sm shrink-0">
-        {kcal.toLocaleString('en-GB')}
+        {formatKcal(kcal)}
         <span className="t-caption text-secondary"> kcal</span>
       </span>
     </>

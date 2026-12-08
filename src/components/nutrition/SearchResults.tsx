@@ -7,7 +7,11 @@ interface SearchResultsProps {
   state: FoodSearchState
   onPick: (food: Food) => void
   onRetry: () => void
+  // Off where the screen has no Create food button to point to.
+  canCreateFood?: boolean
 }
+
+const NO_MATCH = 'No foods match. Try another name'
 
 function StatusLine({ children }: { children: string }) {
   return <p className="t-caption px-1 py-3" role="status">{children}</p>
@@ -24,12 +28,14 @@ function SearchError({ onRetry }: { onRetry: () => void }) {
 }
 
 // While a new query loads, the previous results stay up so the list doesn't flicker.
-export function SearchResults({ state, onPick, onRetry }: SearchResultsProps) {
+export function SearchResults({ state, onPick, onRetry, canCreateFood = true }: SearchResultsProps) {
   if (state.status === 'idle') return null
   if (state.status === 'error') return <SearchError onRetry={onRetry} />
   const foods = state.foods ?? []
   if (state.status === 'loading' && foods.length === 0) return <StatusLine>Searching…</StatusLine>
-  if (foods.length === 0) return <StatusLine>No foods match. Try another name, or create the food.</StatusLine>
+  if (foods.length === 0) {
+    return <StatusLine>{canCreateFood ? `${NO_MATCH}, or create the food.` : `${NO_MATCH}.`}</StatusLine>
+  }
   return (
     <ul className="divide-y divide-border" aria-busy={state.status === 'loading'}>
       {foods.map(food => <FoodResultRow key={food.id} food={food} onPick={onPick} />)}

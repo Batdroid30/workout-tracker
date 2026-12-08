@@ -8,11 +8,28 @@ export const MEAL_LABELS: Record<Meal, string> = {
   dinner: 'Dinner',
 }
 
+const SINGLE_UNIT_PREFIX = '1 '
+
+// "1 roti" counts in rotis, so 2 of them read "2 roti"; other labels ("Small bowl") read "2 × Small bowl".
+function servingCountText(quantity: number, label: string): string {
+  if (label.startsWith(SINGLE_UNIT_PREFIX)) return `${quantity} ${label.slice(SINGLE_UNIT_PREFIX.length)}`
+  return `${quantity} × ${label}`
+}
+
 // A null serving_label means the entry was weighed in grams; quick-add entries have neither.
 export function entryServingText(entry: Pick<FoodLogEntry, 'serving_label' | 'quantity' | 'grams'>): string | null {
-  if (entry.serving_label) return `${entry.quantity} × ${entry.serving_label}`
+  if (entry.serving_label) return servingCountText(entry.quantity, entry.serving_label)
   if (entry.grams !== null) return `${Math.round(entry.grams)} g`
   return null
+}
+
+// Snapshots written by log_saved_meal aren't rounded, so every kcal on screen goes through here.
+export function formatKcal(kcal: number): string {
+  return Math.round(kcal).toLocaleString('en-GB')
+}
+
+export function formatProtein(proteinG: number): string {
+  return `${proteinG.toLocaleString('en-GB', { maximumFractionDigits: 1 })} g protein`
 }
 
 // Where a food came from matters more than whether it was verified: a lifter's own food is never checked.

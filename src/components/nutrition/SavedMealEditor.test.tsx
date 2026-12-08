@@ -58,7 +58,7 @@ describe('SavedMealEditor', () => {
   it('lists the items and shows their summed kcal', () => {
     const markup = renderToStaticMarkup(<SavedMealEditor meal={BREAKFAST} />)
     expect(markup).toContain('Roti')
-    expect(markup).toContain('2 × 1 roti')
+    expect(markup).toContain('2 roti')
     expect(markup).toContain('Dal tadka')
     expect(markup).toMatch(/390<span[^>]*> kcal/)
     expect(isSaveDisabled(markup)).toBe(false)

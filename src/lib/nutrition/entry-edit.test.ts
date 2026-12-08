@@ -102,6 +102,31 @@ describe('switchServing', () => {
     expect(switchServing({ option: GRAMS_OPTION, amount: 95 }, roti).amount).toBe(2.5)
     expect(switchServing({ option: GRAMS_OPTION, amount: 5 }, roti).amount).toBe(0.5)
   })
+
+  it('resets the count to 1 when moving to a different serving', () => {
+    const dal: Food = {
+      ...ROTI,
+      name: 'Mixed dal',
+      servings: [{ id: 'bowl', label: '1 bowl', grams: 298 }, { id: 'katori', label: '1 katori', grams: 150 }],
+    }
+    const [bowl, katori] = servingOptionsForFood(dal)
+    expect(switchServing({ option: bowl, amount: 1 }, katori)).toEqual({ option: katori, amount: 1 })
+    expect(switchServing({ option: katori, amount: 3 }, bowl)).toEqual({ option: bowl, amount: 1 })
+  })
+
+  it('clamps the reset count when one serving is over the weight cap', () => {
+    const huge: Food = {
+      ...ROTI,
+      servings: [{ id: 'small', label: '1 cup', grams: 200 }, { id: 'vat', label: '1 vat', grams: 8000 }],
+    }
+    const [cup, vat] = servingOptionsForFood(huge)
+    expect(switchServing({ option: cup, amount: 2 }, vat).amount).toBe(0.5)
+  })
+
+  it('leaves the amount alone when the same serving is tapped again', () => {
+    const [roti] = servingOptionsForFood(ROTI)
+    expect(switchServing({ option: roti, amount: 2.5 }, roti)).toEqual({ option: roti, amount: 2.5 })
+  })
 })
 
 describe('previewEntryMacros', () => {

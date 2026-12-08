@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryServingText, foodBadge, foodServingHint } from './labels'
+import { entryServingText, foodBadge, foodServingHint, formatKcal, formatProtein } from './labels'
 import type { Food } from '@/types/nutrition'
 
 const ROTI: Food = {
@@ -18,8 +18,15 @@ const ROTI: Food = {
 }
 
 describe('entryServingText', () => {
-  it('shows quantity and serving for a named serving', () => {
-    expect(entryServingText({ serving_label: '1 roti', quantity: 2, grams: 80 })).toBe('2 × 1 roti')
+  it('counts a "1 …" serving in its unit', () => {
+    expect(entryServingText({ serving_label: '1 roti', quantity: 2, grams: 80 })).toBe('2 roti')
+    expect(entryServingText({ serving_label: '1 katori', quantity: 1.5, grams: 225 })).toBe('1.5 katori')
+    expect(entryServingText({ serving_label: '1 roti', quantity: 1, grams: 40 })).toBe('1 roti')
+  })
+
+  it('keeps quantity × label for other servings', () => {
+    expect(entryServingText({ serving_label: 'Small bowl', quantity: 2, grams: 300 })).toBe('2 × Small bowl')
+    expect(entryServingText({ serving_label: '10 almonds', quantity: 1, grams: 12 })).toBe('1 × 10 almonds')
   })
 
   it('shows grams when the entry was weighed', () => {
@@ -28,6 +35,22 @@ describe('entryServingText', () => {
 
   it('shows nothing for a quick add', () => {
     expect(entryServingText({ serving_label: null, quantity: 1, grams: null })).toBeNull()
+  })
+})
+
+describe('formatKcal', () => {
+  it('rounds to a whole kcal with thousands separators', () => {
+    expect(formatKcal(185.8)).toBe('186')
+    expect(formatKcal(161.4)).toBe('161')
+    expect(formatKcal(1234.5)).toBe('1,235')
+  })
+})
+
+describe('formatProtein', () => {
+  it('shows at most one decimal', () => {
+    expect(formatProtein(6.333333)).toBe('6.3 g protein')
+    expect(formatProtein(11.2)).toBe('11.2 g protein')
+    expect(formatProtein(12)).toBe('12 g protein')
   })
 })
 

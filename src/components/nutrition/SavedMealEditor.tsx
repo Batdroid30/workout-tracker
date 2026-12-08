@@ -7,6 +7,7 @@ import { BackButton } from '@/components/ui/BackButton'
 import { useMealDraft, type MealDraft } from '@/hooks/useMealDraft'
 import { useSavedMealActions } from '@/hooks/useSavedMealActions'
 import type { EntryAmount } from '@/lib/nutrition/entry-edit'
+import { formatKcal, formatProtein } from '@/lib/nutrition/labels'
 import {
   canAddDraftItem,
   canSaveMealDraft,
@@ -64,8 +65,8 @@ function MealTotal({ items }: { items: MealDraftItem[] }) {
   const { kcal, protein_g } = mealItemsMacros(items)
   return (
     <p className="t-value-sm">
-      {kcal.toLocaleString('en-GB')}
-      <span className="t-caption text-secondary"> kcal · {protein_g} g protein</span>
+      {formatKcal(kcal)}
+      <span className="t-caption text-secondary"> kcal · {formatProtein(protein_g)}</span>
     </p>
   )
 }

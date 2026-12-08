@@ -53,7 +53,7 @@ export function FoodSearch(props: FoodSearchProps) {
         />
       </div>
       {isSearching
-        ? <SearchResults state={search.state} onPick={pickFood} onRetry={search.retry} />
+        ? <SearchResults state={search.state} onPick={pickFood} onRetry={search.retry} canCreateFood={!('onPick' in props)} />
         : <BeforeSearch {...props} />}
     </div>
   )

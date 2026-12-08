@@ -1,15 +1,18 @@
-import type { InputHTMLAttributes } from 'react'
+import { useId, type InputHTMLAttributes } from 'react'
 import { Input } from '@/components/ui'
 
 interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string
 }
 
-export function FormField({ label, ...inputProps }: FormFieldProps) {
+// htmlFor/id as well as wrapping: some assistive tech misses an input that only sits inside its label.
+export function FormField({ label, id, ...inputProps }: FormFieldProps) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
   return (
-    <label className="block min-w-0">
+    <label htmlFor={inputId} className="block min-w-0">
       <span className="t-label text-secondary">{label}</span>
-      <Input className="mt-1" {...inputProps} />
+      <Input id={inputId} className="mt-1" {...inputProps} />
     </label>
   )
 }
