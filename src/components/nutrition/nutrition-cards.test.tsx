@@ -1,0 +1,75 @@
+import { describe, it, expect, vi } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { FoodLogEntry, Macros } from '@/types/nutrition'
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('@/app/(app)/nutrition/actions', () => ({
+  updateEntryAction: vi.fn(),
+  deleteEntryAction: vi.fn(),
+  copyMealAction: vi.fn(),
+  saveMealAction: vi.fn(),
+}))
+
+import { DaySummaryCard, MealSection } from '.'
+
+const TARGETS = { calories: 2000, proteinG: 150, isCustom: false }
+
+function totals(kcal: number): Macros {
+  return { kcal, protein_g: 120, carbs_g: 210, fat_g: 60 }
+}
+
+const DAL: FoodLogEntry = {
+  id: '6f1c1b9e-1111-4c8e-9d7a-000000000001',
+  logged_on: '2026-12-08',
+  meal: 'lunch',
+  food_id: '6f1c1b9e-2222-4c8e-9d7a-000000000002',
+  name: 'Dal tadka',
+  serving_label: '1 katori',
+  quantity: 1.5,
+  grams: 225,
+  kcal: 210,
+  protein_g: 11.2,
+  carbs_g: 27,
+  fat_g: 6.1,
+}
+
+describe('DaySummaryCard', () => {
+  it('shows what is left of the calorie target', () => {
+    const markup = renderToStaticMarkup(<DaySummaryCard totals={totals(1800)} targets={TARGETS} />)
+    expect(markup).toContain('200 left')
+  })
+
+  it('shows going over in neutral text, never red', () => {
+    const markup = renderToStaticMarkup(<DaySummaryCard totals={totals(2300)} targets={TARGETS} />)
+    expect(markup).toContain('300 over')
+    expect(markup).not.toMatch(/text-danger|text-negative|bg-negative|red-/)
+  })
+
+  it('shows totals and a link to the account when targets are unknown', () => {
+    const markup = renderToStaticMarkup(<DaySummaryCard totals={totals(1800)} targets={null} />)
+    expect(markup).toContain('1,800')
+    expect(markup).toContain('href="/account"')
+    expect(markup).not.toContain('left')
+  })
+})
+
+describe('MealSection', () => {
+  it('offers Add food for an empty meal', () => {
+    const markup = renderToStaticMarkup(
+      <MealSection meal="breakfast" entries={[]} date="2026-12-08" hasYesterday={false} />,
+    )
+    expect(markup).toContain('Breakfast')
+    expect(markup).toContain('Add food')
+    expect(markup).toContain('href="/nutrition/add?date=2026-12-08&amp;meal=breakfast"')
+  })
+
+  it('lists entries with serving, kcal and protein', () => {
+    const markup = renderToStaticMarkup(
+      <MealSection meal="lunch" entries={[DAL]} date="2026-12-08" hasYesterday={false} />,
+    )
+    expect(markup).toContain('Dal tadka')
+    expect(markup).toContain('1.5 × 1 katori')
+    expect(markup).toContain('210')
+    expect(markup).toContain('11.2 g protein')
+  })
+})
