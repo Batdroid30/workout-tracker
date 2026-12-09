@@ -22,11 +22,12 @@ import { revalidatePath } from 'next/cache'
 import { requireAuth } from '@/lib/auth'
 import { getLifterToday } from '@/lib/time-zone'
 import { updateProfile } from '@/lib/data/profile'
-import { addEntry, copyMeal, deleteEntry, getFood, quickAdd, saveMeal } from '@/lib/data/nutrition'
+import { addEntry, copyMeal, deleteEntry, getFood, logSavedMeal, quickAdd, saveMeal } from '@/lib/data/nutrition'
 import { DatabaseError } from '@/lib/errors'
 import {
   addEntryAction,
   copyMealAction,
+  logSavedMealAction,
   deleteEntryAction,
   quickAddAction,
   saveMealAction,
@@ -116,6 +117,32 @@ describe('copyMealAction', () => {
 
     expect(result).toEqual({ success: false, error: "Can't log food for a future day." })
     expect(copyMeal).not.toHaveBeenCalled()
+  })
+
+  it('fails when there was nothing to copy', async () => {
+    vi.mocked(copyMeal).mockResolvedValue(0)
+
+    const result = await copyMealAction({ from: '2026-12-04', to: '2026-12-05', meal: 'lunch' })
+
+    expect(result).toEqual({ success: false, error: 'Nothing to copy from that day.' })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+})
+
+describe('logSavedMealAction', () => {
+  const input = { savedMealId: '7f1c2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b', date: '2026-12-05', meal: 'dinner' }
+
+  it('fails when the meal has no foods', async () => {
+    vi.mocked(logSavedMeal).mockResolvedValue(0)
+
+    expect(await logSavedMealAction(input)).toEqual({ success: false, error: 'That meal has no foods to log.' })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('succeeds when foods were logged', async () => {
+    vi.mocked(logSavedMeal).mockResolvedValue(3)
+
+    expect((await logSavedMealAction(input)).success).toBe(true)
   })
 })
 

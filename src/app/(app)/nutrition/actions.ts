@@ -36,6 +36,8 @@ import type { Food } from '@/types/nutrition'
 const FUTURE_DAY_MESSAGE = "Can't log food for a future day."
 const FOOD_GONE_MESSAGE = 'That food is no longer available.'
 const GENERIC_FAILURE_MESSAGE = "Couldn't save that. Try again."
+const EMPTY_MEAL_MESSAGE = 'That meal has no foods to log.'
+const NOTHING_TO_COPY_MESSAGE = 'Nothing to copy from that day.'
 
 function toFailure(actionName: string, error: unknown): ActionResult<never> {
   if (error instanceof ValidationError) return { success: false, error: error.message }
@@ -139,7 +141,8 @@ export async function logSavedMealAction(input: unknown): Promise<ActionResult> 
   return runAuthed('logSavedMealAction', async (userId) => {
     const params = LogSavedMealSchema.parse(input)
     await assertNotFuture(params.date)
-    await logSavedMeal(userId, params)
+    // 0 rows means the meal is gone or all its foods were removed; say so instead of a silent no-op.
+    if ((await logSavedMeal(userId, params)) === 0) throw new ValidationError(EMPTY_MEAL_MESSAGE)
     revalidateDiary()
   })
 }
@@ -150,7 +153,7 @@ export async function copyMealAction(input: unknown): Promise<ActionResult> {
   return runAuthed('copyMealAction', async (userId) => {
     const params = CopyMealSchema.parse(input)
     await assertNotFuture(params.to)
-    await copyMeal(userId, params)
+    if ((await copyMeal(userId, params)) === 0) throw new ValidationError(NOTHING_TO_COPY_MESSAGE)
     revalidateDiary()
   })
 }
