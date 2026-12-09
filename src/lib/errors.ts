@@ -40,3 +40,10 @@ export class CoachRateLimitError extends CoachError {
   }
 }
 
+
+export class OffLookupError extends Error {
+  constructor(message: string, public readonly cause?: unknown) {
+    super(message)
+    this.name = 'OffLookupError'
+  }
+}
