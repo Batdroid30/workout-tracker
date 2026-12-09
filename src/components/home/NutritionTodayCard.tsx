@@ -32,7 +32,8 @@ function TargetLine({ label, text, eaten, target }: TargetLineProps) {
           aria-label={label}
           aria-valuemin={0}
           aria-valuemax={target}
-          aria-valuenow={Math.round(eaten)}
+          aria-valuenow={Math.min(Math.round(eaten), target)}
+          aria-valuetext={text}
         >
           <div className="h-full rounded-pill bg-primary" style={{ width: `${percent}%` }} />
         </div>

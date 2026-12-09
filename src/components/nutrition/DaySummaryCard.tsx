@@ -46,7 +46,8 @@ function TargetRow({ label, eaten, target, unit, isHero = false }: TargetRowProp
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={target}
-        aria-valuenow={Math.round(eaten)}
+        aria-valuenow={Math.min(Math.round(eaten), target)}
+        aria-valuetext={`${formatNumber(eaten)} of ${formatNumber(target)} ${unit}, ${remainingText(eaten, target, unit)}`}
       >
         <div className="h-full rounded-pill bg-primary" style={{ width: `${percent}%` }} />
       </div>

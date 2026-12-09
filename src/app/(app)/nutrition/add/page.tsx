@@ -4,7 +4,7 @@ import { getLifterToday } from '@/lib/time-zone'
 import { getMyFoods, getRecentFoods, getSavedMeals } from '@/lib/data/nutrition'
 import { diaryDayLabel, isAfterDate } from '@/lib/nutrition/dates'
 import type { DiaryTarget } from '@/lib/nutrition/food-forms'
-import { MEAL_LABELS } from '@/lib/nutrition/labels'
+import { DATA_CREDIT, MEAL_LABELS } from '@/lib/nutrition/labels'
 import { DateSchema, MealSchema } from '@/lib/nutrition/schemas'
 import { BackButton } from '@/components/ui/BackButton'
 import { AddFoodFlow } from '@/components/nutrition'
@@ -45,6 +45,7 @@ export default async function AddFoodPage({ searchParams }: AddFoodPageProps) {
         </div>
       </header>
       <AddFoodFlow target={target} recents={recents} savedMeals={savedMeals} myFoods={myFoods} />
+      <p className="t-caption px-1 text-tertiary">{DATA_CREDIT}</p>
     </div>
   )
 }

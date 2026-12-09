@@ -1,14 +1,12 @@
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { Card } from '@/components/ui'
+import { DATA_CREDIT } from '@/lib/nutrition/labels'
 
 const DIARY_LINKS = [
   { label: 'History', href: '/nutrition/history' },
   { label: 'Saved meals', href: '/nutrition/meals' },
 ] as const
-
-// Required attribution for the seeded catalogue (see the spec's data-source table).
-const DATA_CREDIT = 'Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central.'
 
 export function DiaryLinks() {
   return (

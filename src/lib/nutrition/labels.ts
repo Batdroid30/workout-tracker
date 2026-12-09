@@ -68,3 +68,7 @@ export function foodServingHint(food: Food): FoodServingHint {
   if (!serving) return { label: '100 g', kcal: Math.round(food.kcal) }
   return { label: serving.label, kcal: macrosForGrams(food, serving.grams).kcal }
 }
+
+// Required attribution for the seeded catalogue, shown wherever its foods are browsed
+// (see the spec's data-source table).
+export const DATA_CREDIT = 'Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central.'
