@@ -28,7 +28,7 @@ vi.mock('@/components/ui/BottomSheet', () => ({
 }))
 
 import type { FoodSearchState } from '@/lib/nutrition/food-search'
-import { CreateFoodSheet, DaySummaryCard, DiaryLinks, FoodResultRow, MealSection, QuantitySheet } from '.'
+import { CreateFoodSheet, DaySummaryCard, DiaryLinks, FoodResultRow, MealSection, QuantitySheet, QuickAddSheet } from '.'
 import { SearchResults } from './SearchResults'
 
 const TARGETS = { calories: 2000, proteinG: 150, isCustom: false }
@@ -132,6 +132,16 @@ describe('CreateFoodSheet', () => {
       expect(match, label).not.toBeNull()
       expect(match?.[1]).toBe(match?.[2])
     }
+  })
+})
+
+describe('QuickAddSheet', () => {
+  it('ties the calories label to its input', () => {
+    const target = { date: '2026-12-08', meal: 'lunch' as const }
+    const markup = renderToStaticMarkup(<QuickAddSheet target={target} isPending={false} onSubmit={vi.fn()} onClose={vi.fn()} />)
+    const match = markup.match(/<label for="([^"]+)"[^>]*><span[^>]*>Calories \(kcal\)<\/span><input[^>]*id="([^"]+)"/)
+    expect(match).not.toBeNull()
+    expect(match?.[1]).toBe(match?.[2])
   })
 })
 
