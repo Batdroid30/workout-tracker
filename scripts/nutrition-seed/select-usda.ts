@@ -1,6 +1,6 @@
 /**
  * Picks the generic USDA foods to seed and writes their FDC ids to usda-subset.json.
- * Run after downloading the CSVs: npx tsx scripts/nutrition-seed/select-usda.ts
+ * Run after downloading the CSVs: npx ts-node scripts/nutrition-seed/select-usda.ts
  * The rule is explained in README.md; change it here, never by hand-editing the JSON.
  */
 import { writeFileSync } from 'fs'

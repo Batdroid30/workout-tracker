@@ -14,6 +14,19 @@ Put the raw downloads in `downloads/` (it holds a `*` `.gitignore`, so nothing i
 | `downloads/usda/foundation/FoodData_Central_foundation_food_csv_*/` | USDA FoodData Central, Foundation Foods CSV |
 | `downloads/usda/sr_legacy/FoodData_Central_sr_legacy_food_csv_*/` | USDA FoodData Central, SR Legacy CSV |
 
+### Where they come from, and the licence status
+
+| Dataset | Download | Version seeded | Licence |
+|---|---|---|---|
+| Indian Nutrient Databank (INDB) | GitHub `lindsayjaacks/Indian-Nutrient-Databank-INDB-` (`INDB.xlsx`) | 2024 release | The paper (*Current Developments in Nutrition*, 2024) states CC BY, but the repo has no LICENSE file. Confirmation requested from the authors; **pending**. |
+| IFCT 2017 (ICMR-NIN) | Not downloaded directly: INDB's recipes are built on IFCT 2017 values | IFCT 2017 | © ICMR-National Institute of Nutrition, no formal licence. Permission requested from NIN; **pending**. Do not use the `ifct2017` npm package, which moved to AGPL in April 2025. |
+| USDA FoodData Central | https://fdc.nal.usda.gov/download-datasets | Foundation Foods 2026-10-29, SR Legacy 2018-04 | Public domain (CC0) per USDA; **confirm on the FDC site before release**. |
+
+The app credits all three wherever catalogue data is shown (the diary footer and the
+Add food screen), with this exact line:
+
+> Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central.
+
 ### INDB columns used
 
 `INDB.xlsx` holds 1,014 cooked Indian **recipes** (not raw ingredients). Cells are read by
