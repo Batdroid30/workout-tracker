@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MEALS } from '@/types/nutrition'
+import { BarcodeSchema } from './barcode'
 
 export const MealSchema = z.enum(MEALS)
 
@@ -64,6 +65,8 @@ export const CreateFoodSchema = z
     protein_g: MacroGramsSchema,
     carbs_g: MacroGramsSchema,
     fat_g: MacroGramsSchema,
+    barcode: BarcodeSchema.optional(),
+    source: z.enum(['user', 'off']).default('user'),
   })
   .superRefine((food, ctx) => {
     if (food.basis !== 'perServing') return

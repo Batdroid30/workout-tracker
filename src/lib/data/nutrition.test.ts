@@ -4,7 +4,7 @@ vi.mock('@/lib/supabase/server', () => ({ getSupabaseServer: vi.fn() }))
 
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { DatabaseError } from '@/lib/errors'
-import { getDayTotals, getFirstLoggedDate, searchFoods, toEntry, toFood, updatedGrams } from './nutrition'
+import { createFood, getDayTotals, getFirstLoggedDate, searchFoods, toEntry, toFood, updatedGrams } from './nutrition'
 
 // Every builder method returns the query; awaiting the query resolves to the canned response.
 // The client must not be thenable itself, or awaiting getSupabaseServer() would unwrap it.
@@ -158,5 +158,51 @@ describe('updatedGrams', () => {
 
   it('keeps a quick add weightless', () => {
     expect(updatedGrams({ ...entry, grams: null }, input)).toBeNull()
+  })
+})
+
+// Each from() call gets its own query, resolving to the next canned response in order.
+function mockQuerySequence(responses: { data: unknown; error: unknown }[]): Record<string, ReturnType<typeof vi.fn>>[] {
+  const queries: Record<string, ReturnType<typeof vi.fn>>[] = []
+  const client = {
+    from: vi.fn(() => {
+      const response = responses[queries.length]
+      const query: Record<string, unknown> = {}
+      for (const method of ['select', 'insert', 'eq', 'single', 'maybeSingle']) query[method] = vi.fn(() => query)
+      query.then = (resolve: (value: typeof response) => unknown) => resolve(response)
+      queries.push(query as Record<string, ReturnType<typeof vi.fn>>)
+      return query
+    }),
+  }
+  vi.mocked(getSupabaseServer).mockResolvedValue(client as unknown as Awaited<ReturnType<typeof getSupabaseServer>>)
+  return queries
+}
+
+const SCANNED_INPUT = {
+  name: 'MuscleBlaze Whey',
+  basis: 'per100g' as const,
+  kcal: 391.6,
+  protein_g: 70,
+  carbs_g: 9.5,
+  fat_g: 5.2,
+  barcode: '8906116953181',
+  source: 'off' as const,
+}
+
+describe('createFood with a barcode', () => {
+  it('saves the barcode and source, never source_ref', async () => {
+    const queries = mockQuerySequence([{ data: { ...FOOD_ROW, source: 'off', food_servings: undefined }, error: null }])
+    await createFood('user-scan', SCANNED_INPUT)
+    const payload = queries[0].insert.mock.calls[0][0]
+    expect(payload).toMatchObject({ barcode: '8906116953181', source: 'off', created_by: 'user-scan' })
+    expect(payload).not.toHaveProperty('source_ref')
+  })
+
+  it('returns the food already saved with that barcode on a duplicate', async () => {
+    mockQuerySequence([
+      { data: null, error: { code: '23505', message: 'duplicate key' } },
+      { data: { ...FOOD_ROW, name: 'Earlier whey' }, error: null },
+    ])
+    await expect(createFood('user-scan', SCANNED_INPUT)).resolves.toMatchObject({ name: 'Earlier whey' })
   })
 })

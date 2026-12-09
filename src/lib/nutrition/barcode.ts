@@ -1,4 +1,11 @@
 import { z } from 'zod'
+import type { Food } from '@/types/nutrition'
+import type { OffDraft } from './open-food-facts'
+
+export type BarcodeLookup =
+  | { kind: 'own'; food: Food }
+  | { kind: 'off'; barcode: string; draft: OffDraft }
+  | { kind: 'notFound'; barcode: string; name?: string }
 
 export const BAD_BARCODE_MESSAGE = 'That barcode didn\'t read right. Try again.'
 

@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import { z } from 'zod'
 import { getSupabaseServer } from '@/lib/supabase/server'
-import { DatabaseError } from '@/lib/errors'
+import { DatabaseError, ValidationError } from '@/lib/errors'
 import { macrosForGrams, sumMacros } from '@/lib/nutrition/macros'
 import { shiftDate } from '@/lib/nutrition/dates'
 import type { DayTotal } from '@/lib/nutrition/history'
@@ -388,13 +388,42 @@ function per100gMacros(input: CreateFoodInput) {
   return macrosForGrams({ kcal, protein_g, carbs_g, fat_g }, 10000 / input.serving_grams)
 }
 
+const UNIQUE_VIOLATION = '23505'
+
+export async function getFoodByBarcode(userId: string, barcode: string): Promise<Food | null> {
+  const supabase = await getSupabaseServer()
+  const { data, error } = await supabase
+    .from('foods')
+    .select(FOOD_WITH_SERVINGS)
+    .eq('created_by', userId)
+    .eq('barcode', barcode)
+    .maybeSingle()
+  if (error) throw new DatabaseError('Failed to look up food by barcode', error)
+  return data ? toFood(data) : null
+}
+
+// A barcode the lifter already saved (a double tap, or a scan in another tab) opens that food instead.
+async function existingBarcodeFood(userId: string, barcode: string): Promise<Food> {
+  const existing = await getFoodByBarcode(userId, barcode)
+  if (!existing) throw new ValidationError('You already have a food with this barcode.')
+  return existing
+}
+
+// Scanned foods keep their barcode only in `barcode`: `source_ref` is unique across all users.
 export async function createFood(userId: string, input: CreateFoodInput): Promise<Food> {
   const supabase = await getSupabaseServer()
   const { data, error } = await supabase
     .from('foods')
-    .insert({ ...per100gMacros(input), name: input.name, source: 'user', created_by: userId })
+    .insert({
+      ...per100gMacros(input),
+      name: input.name,
+      source: input.source,
+      barcode: input.barcode ?? null,
+      created_by: userId,
+    })
     .select(FOOD_COLUMNS)
     .single()
+  if (error?.code === UNIQUE_VIOLATION && input.barcode) return existingBarcodeFood(userId, input.barcode)
   if (error) throw new DatabaseError('Failed to create food', error)
 
   const servings = []

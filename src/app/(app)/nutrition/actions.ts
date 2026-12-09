@@ -24,6 +24,7 @@ import {
   deleteFood,
   deleteSavedMeal,
   getFood,
+  getFoodByBarcode,
   logSavedMeal,
   quickAdd,
   saveMeal,
@@ -31,17 +32,24 @@ import {
   updateEntry,
 } from '@/lib/data/nutrition'
 import { updateProfile } from '@/lib/data/profile'
-import { ValidationError } from '@/lib/errors'
+import { OffLookupError, ValidationError } from '@/lib/errors'
+import { BarcodeSchema, type BarcodeLookup } from '@/lib/nutrition/barcode'
+import { fetchOffProduct } from '@/lib/nutrition/open-food-facts'
 import type { Food } from '@/types/nutrition'
 
 const FUTURE_DAY_MESSAGE = "Can't log food for a future day."
 const FOOD_GONE_MESSAGE = 'That food is no longer available.'
 const GENERIC_FAILURE_MESSAGE = "Couldn't save that. Try again."
+const LOOKUP_FAILURE_MESSAGE = "Couldn't look that up. Try again or type the values."
 const EMPTY_MEAL_MESSAGE = 'That meal has no foods to log.'
 const NOTHING_TO_COPY_MESSAGE = 'Nothing to copy from that day.'
 
 function toFailure(actionName: string, error: unknown): ActionResult<never> {
   if (error instanceof ValidationError) return { success: false, error: error.message }
+  if (error instanceof OffLookupError) {
+    console.error(`${actionName} failed:`, error)
+    return { success: false, error: LOOKUP_FAILURE_MESSAGE }
+  }
   if (error instanceof ZodError) {
     return { success: false, error: error.issues[0]?.message ?? 'Check the values and try again.' }
   }
@@ -110,6 +118,19 @@ export async function createFoodAction(input: unknown): Promise<ActionResult<Foo
     const food = await createFood(userId, CreateFoodSchema.parse(input))
     revalidateDiary()
     return food
+  })
+}
+
+// The lifter's own foods come first, so a product scanned before never calls Open Food Facts again.
+// Reads only: nothing is saved until the lifter reviews the values.
+export async function lookupBarcodeAction(code: unknown): Promise<ActionResult<BarcodeLookup>> {
+  return runAuthed('lookupBarcodeAction', async (userId): Promise<BarcodeLookup> => {
+    const barcode = BarcodeSchema.parse(code)
+    const food = await getFoodByBarcode(userId, barcode)
+    if (food) return { kind: 'own', food }
+    const result = await fetchOffProduct(barcode)
+    if (result.kind === 'found') return { kind: 'off', barcode, draft: result.draft }
+    return result.name ? { kind: 'notFound', barcode, name: result.name } : { kind: 'notFound', barcode }
   })
 }
 

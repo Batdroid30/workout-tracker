@@ -4,6 +4,7 @@ vi.mock('@/lib/auth', () => ({ requireAuth: vi.fn() }))
 vi.mock('@/lib/time-zone', () => ({ getLifterToday: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/data/profile', () => ({ updateProfile: vi.fn() }))
+vi.mock('@/lib/nutrition/open-food-facts', () => ({ fetchOffProduct: vi.fn() }))
 vi.mock('@/lib/data/nutrition', () => ({
   addEntry: vi.fn(),
   quickAdd: vi.fn(),
@@ -11,6 +12,7 @@ vi.mock('@/lib/data/nutrition', () => ({
   deleteEntry: vi.fn(),
   deleteFood: vi.fn(),
   getFood: vi.fn(),
+  getFoodByBarcode: vi.fn(),
   createFood: vi.fn(),
   saveMeal: vi.fn(),
   deleteSavedMeal: vi.fn(),
@@ -23,14 +25,16 @@ import { revalidatePath } from 'next/cache'
 import { requireAuth } from '@/lib/auth'
 import { getLifterToday } from '@/lib/time-zone'
 import { updateProfile } from '@/lib/data/profile'
-import { addEntry, copyMeal, deleteEntry, deleteFood, getFood, logSavedMeal, quickAdd, saveMeal } from '@/lib/data/nutrition'
-import { DatabaseError } from '@/lib/errors'
+import { addEntry, copyMeal, deleteEntry, deleteFood, getFood, getFoodByBarcode, logSavedMeal, quickAdd, saveMeal } from '@/lib/data/nutrition'
+import { DatabaseError, OffLookupError } from '@/lib/errors'
+import { fetchOffProduct } from '@/lib/nutrition/open-food-facts'
 import {
   addEntryAction,
   copyMealAction,
   logSavedMealAction,
   deleteEntryAction,
   deleteFoodAction,
+  lookupBarcodeAction,
   quickAddAction,
   saveMealAction,
   saveTargetOverridesAction,
@@ -143,6 +147,56 @@ describe('deleteFoodAction', () => {
   it('rejects an id that is not a uuid without deleting', async () => {
     expect((await deleteFoodAction('not-an-id')).success).toBe(false)
     expect(deleteFood).not.toHaveBeenCalled()
+  })
+})
+
+describe('lookupBarcodeAction', () => {
+  const draft = { name: 'MuscleBlaze Whey', kcal: 391.6, protein_g: 70, carbs_g: 9.5, fat_g: 5.2, serving: null, missing: [] }
+
+  it('normalises the code and returns your own food without asking Open Food Facts', async () => {
+    vi.mocked(getFoodByBarcode).mockResolvedValue(food as never)
+
+    expect(await lookupBarcodeAction('036000291452')).toEqual({ success: true, data: { kind: 'own', food } })
+    expect(getFoodByBarcode).toHaveBeenCalledWith(SESSION_USER_ID, '0036000291452')
+    expect(fetchOffProduct).not.toHaveBeenCalled()
+  })
+
+  it('returns the Open Food Facts draft with the normalised barcode', async () => {
+    vi.mocked(getFoodByBarcode).mockResolvedValue(null)
+    vi.mocked(fetchOffProduct).mockResolvedValue({ kind: 'found', draft })
+
+    expect(await lookupBarcodeAction('8906116953181')).toEqual({
+      success: true,
+      data: { kind: 'off', barcode: '8906116953181', draft },
+    })
+  })
+
+  it('returns not found with any name Open Food Facts had', async () => {
+    vi.mocked(getFoodByBarcode).mockResolvedValue(null)
+    vi.mocked(fetchOffProduct).mockResolvedValue({ kind: 'notFound', name: 'Mystery bar' })
+
+    expect(await lookupBarcodeAction('8906116953181')).toEqual({
+      success: true,
+      data: { kind: 'notFound', barcode: '8906116953181', name: 'Mystery bar' },
+    })
+  })
+
+  it('says the lookup failed when Open Food Facts is down', async () => {
+    vi.mocked(getFoodByBarcode).mockResolvedValue(null)
+    vi.mocked(fetchOffProduct).mockRejectedValue(new OffLookupError('503'))
+
+    expect(await lookupBarcodeAction('8906116953181')).toEqual({
+      success: false,
+      error: "Couldn't look that up. Try again or type the values.",
+    })
+  })
+
+  it('reports a misread barcode', async () => {
+    expect(await lookupBarcodeAction('8906116953182')).toEqual({
+      success: false,
+      error: "That barcode didn't read right. Try again.",
+    })
+    expect(getFoodByBarcode).not.toHaveBeenCalled()
   })
 })
 
