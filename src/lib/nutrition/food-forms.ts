@@ -1,4 +1,12 @@
-import { CreateFoodSchema, QuickAddSchema, type CreateFoodInput, type QuickAddInput } from './schemas'
+import {
+  CreateFoodSchema,
+  QuickAddSchema,
+  TargetOverridesSchema,
+  type CreateFoodInput,
+  type QuickAddInput,
+  type TargetOverridesInput,
+} from './schemas'
+import type { ActionResult } from './action-result'
 import type { Meal } from '@/types/nutrition'
 
 // Form fields hold the raw text the lifter typed; these turn them into validated action input.
@@ -49,6 +57,21 @@ export function quickAddInput(fields: QuickAddFields, { date, meal }: DiaryTarge
     fat_g: parseNumber(fields.fat),
   })
   return result.success ? result.data : null
+}
+
+export interface TargetOverrideFields {
+  calories: string
+  protein: string
+}
+
+// A blank field saves null, which hands that target back to the calculation.
+export function targetOverridesInput(fields: TargetOverrideFields): ActionResult<TargetOverridesInput> {
+  const result = TargetOverridesSchema.safeParse({
+    calorie_target_override: parseNumber(fields.calories) ?? null,
+    protein_target_override: parseNumber(fields.protein) ?? null,
+  })
+  if (result.success) return { success: true, data: result.data }
+  return { success: false, error: result.error.issues[0]?.message ?? 'Check the values and try again.' }
 }
 
 // Half a serving can't be saved, and dropping it silently would lose what the lifter typed.

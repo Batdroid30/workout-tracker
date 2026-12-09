@@ -120,6 +120,20 @@ describe('copyMealAction', () => {
 })
 
 describe('saveTargetOverridesAction', () => {
+  it('revalidates every screen that shows targets', async () => {
+    await saveTargetOverridesAction({ calorie_target_override: 2500, protein_target_override: null })
+
+    expect(revalidatePath).toHaveBeenCalledWith('/nutrition', 'layout')
+    expect(revalidatePath).toHaveBeenCalledWith('/dashboard')
+  })
+
+  it('rejects an out-of-range override with its limits, without saving', async () => {
+    const result = await saveTargetOverridesAction({ calorie_target_override: 700, protein_target_override: null })
+
+    expect(result).toEqual({ success: false, error: 'Calories must be a whole number from 800 to 6,000.' })
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
   it('saves through updateProfile and revalidates progress and account', async () => {
     const result = await saveTargetOverridesAction({
       calorie_target_override: 2500,

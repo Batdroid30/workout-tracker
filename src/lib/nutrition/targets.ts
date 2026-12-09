@@ -42,3 +42,15 @@ export function resolveNutritionTargets(
   if (calories === undefined || proteinG === undefined) return null
   return { calories, proteinG, isCustom }
 }
+
+// What clearing the overrides would return to; the account form shows these as placeholders.
+export function resolveCalculatedTargets(
+  profile: Profile | null,
+  latestWeightKg: number | null,
+): ResolvedTargets | null {
+  if (!profile) return null
+  return resolveNutritionTargets(
+    { ...profile, calorie_target_override: null, protein_target_override: null },
+    latestWeightKg,
+  )
+}

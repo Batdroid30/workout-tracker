@@ -59,14 +59,7 @@ export async function CoachingSection({ userId }: { userId: string }) {
         isDeloadWeek={signals.isDeloadWeek}
         scheme={hasPhase ? signals.trainingCycle.scheme : null}
       />
-      <NutritionTargetsCard
-        heightCm={profile?.height_cm ?? null}
-        ageYears={profile?.age_years ?? null}
-        sex={profile?.sex ?? null}
-        trainingPhase={profile?.training_phase ?? null}
-        latestWeightKg={latestBodyweight?.weight_kg ?? null}
-        weeklyGoal={weeklyGoal}
-      />
+      <NutritionTargetsCard profile={profile} latestWeightKg={latestBodyweight?.weight_kg ?? null} />
       {mostImproved && <MostImprovedCard exercise={mostImproved} />}
       <MomentumStrip prs={recentPRs} streak={streak} badges={badges} totalVolume={totalVolume} />
     </section>

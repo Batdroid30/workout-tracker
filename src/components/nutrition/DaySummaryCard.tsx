@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { Card } from '@/components/ui'
+import { MissingTargetsPrompt } from './MissingTargetsPrompt'
 import type { ResolvedTargets } from '@/lib/nutrition/targets'
 import type { Macros } from '@/types/nutrition'
 
@@ -66,16 +66,6 @@ function MacroTotal({ label, value, unit }: { label: string; value: number; unit
   )
 }
 
-function MissingTargetsPrompt() {
-  return (
-    <p className="t-body-sm mt-4">
-      Add your height, age, sex and a bodyweight in{' '}
-      <Link href="/account" className="font-medium text-primary underline underline-offset-4">your account</Link>{' '}
-      to see calorie and protein targets.
-    </p>
-  )
-}
-
 export function DaySummaryCard({ totals, targets }: DaySummaryCardProps) {
   if (!targets) {
     return (
@@ -86,7 +76,7 @@ export function DaySummaryCard({ totals, targets }: DaySummaryCardProps) {
           <MacroTotal label="Carbs" value={totals.carbs_g} unit="g" />
           <MacroTotal label="Fat" value={totals.fat_g} unit="g" />
         </dl>
-        <MissingTargetsPrompt />
+        <MissingTargetsPrompt className="mt-4" />
       </Card>
     )
   }

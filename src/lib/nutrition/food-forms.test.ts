@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { createFoodInput, hasPartialServing, quickAddInput, type CreateFoodFields, type QuickAddFields } from './food-forms'
+import {
+  createFoodInput,
+  hasPartialServing,
+  quickAddInput,
+  targetOverridesInput,
+  type CreateFoodFields,
+  type QuickAddFields,
+} from './food-forms'
 
 const TARGET = { date: '2026-12-08', meal: 'snacks' as const }
 const QUICK_ADD: QuickAddFields = { label: '', kcal: '500', protein: '', carbs: '', fat: '' }
@@ -77,5 +84,37 @@ describe('createFoodInput with half a serving', () => {
   it('is null for a per-100 g food with only a serving name or only its grams', () => {
     expect(createFoodInput({ ...PER_100G, servingLabel: '1 plate' })).toBeNull()
     expect(createFoodInput({ ...PER_100G, servingGrams: '150' })).toBeNull()
+  })
+})
+
+describe('targetOverridesInput', () => {
+  it('saves typed values as whole numbers', () => {
+    expect(targetOverridesInput({ calories: ' 2500 ', protein: '160' })).toEqual({
+      success: true,
+      data: { calorie_target_override: 2500, protein_target_override: 160 },
+    })
+  })
+
+  it('saves a blank field as null, so it returns to the calculated target', () => {
+    expect(targetOverridesInput({ calories: '', protein: '' })).toEqual({
+      success: true,
+      data: { calorie_target_override: null, protein_target_override: null },
+    })
+  })
+
+  it('explains the calorie limits', () => {
+    for (const calories of ['799', '6001', '2500.5', 'abc']) {
+      expect(targetOverridesInput({ calories, protein: '' }), calories).toEqual({
+        success: false,
+        error: 'Calories must be a whole number from 800 to 6,000.',
+      })
+    }
+  })
+
+  it('explains the protein limits', () => {
+    expect(targetOverridesInput({ calories: '', protein: '401' })).toEqual({
+      success: false,
+      error: 'Protein must be a whole number from 20 to 400 g.',
+    })
   })
 })

@@ -92,8 +92,16 @@ export const SavedMealSchema = z.object({
 })
 export type SavedMealInput = z.infer<typeof SavedMealSchema>
 
+// One message per field: the account form shows it as typed, whichever rule failed.
+const CALORIE_OVERRIDE_MESSAGE = 'Calories must be a whole number from 800 to 6,000.'
+const PROTEIN_OVERRIDE_MESSAGE = 'Protein must be a whole number from 20 to 400 g.'
+
 export const TargetOverridesSchema = z.object({
-  calorie_target_override: z.number().int().min(800).max(6000).nullable(),
-  protein_target_override: z.number().int().min(20).max(400).nullable(),
+  calorie_target_override: z.number({ error: CALORIE_OVERRIDE_MESSAGE })
+    .int(CALORIE_OVERRIDE_MESSAGE).min(800, CALORIE_OVERRIDE_MESSAGE).max(6000, CALORIE_OVERRIDE_MESSAGE)
+    .nullable(),
+  protein_target_override: z.number({ error: PROTEIN_OVERRIDE_MESSAGE })
+    .int(PROTEIN_OVERRIDE_MESSAGE).min(20, PROTEIN_OVERRIDE_MESSAGE).max(400, PROTEIN_OVERRIDE_MESSAGE)
+    .nullable(),
 })
 export type TargetOverridesInput = z.infer<typeof TargetOverridesSchema>

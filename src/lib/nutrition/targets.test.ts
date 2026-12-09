@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveNutritionTargets } from './targets'
+import { resolveCalculatedTargets, resolveNutritionTargets } from './targets'
 import { calculateNutritionTargets } from '@/lib/algorithms'
 import type { Profile } from '@/types/database'
 
@@ -43,5 +43,19 @@ describe('resolveNutritionTargets', () => {
 
   it('returns null for a null profile', () => {
     expect(resolveNutritionTargets(null, 80)).toBeNull()
+  })
+})
+
+describe('resolveCalculatedTargets', () => {
+  it('ignores overrides', () => {
+    const profile = { ...baseProfile, calorie_target_override: 2500, protein_target_override: 180 }
+    expect(resolveCalculatedTargets(profile, 80)).toEqual({
+      calories: computed?.targetCalories, proteinG: computed?.proteinGrams, isCustom: false,
+    })
+  })
+
+  it('returns null when body stats are missing, even with overrides', () => {
+    const profile = { ...baseProfile, height_cm: null, calorie_target_override: 2500, protein_target_override: 180 }
+    expect(resolveCalculatedTargets(profile, 80)).toBeNull()
   })
 })
