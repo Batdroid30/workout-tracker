@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { entryServingText, foodBadge, foodServingHint, formatKcal, formatProtein } from './labels'
+import {
+  entryServingText,
+  foodBadge,
+  foodServingHint,
+  formatKcal,
+  formatProtein,
+  kcalAgainstTarget,
+  proteinAgainstTarget,
+} from './labels'
 import type { Food } from '@/types/nutrition'
 
 const ROTI: Food = {
@@ -51,6 +59,26 @@ describe('formatProtein', () => {
     expect(formatProtein(6.333333)).toBe('6.3 g protein')
     expect(formatProtein(11.2)).toBe('11.2 g protein')
     expect(formatProtein(12)).toBe('12 g protein')
+  })
+})
+
+describe('kcalAgainstTarget', () => {
+  it('rounds and separates thousands on both sides', () => {
+    expect(kcalAgainstTarget(1950.4, 2200)).toBe('1,950 / 2,200 kcal')
+  })
+
+  it('shows the total alone without a target', () => {
+    expect(kcalAgainstTarget(1950.4, null)).toBe('1,950 kcal')
+  })
+})
+
+describe('proteinAgainstTarget', () => {
+  it('keeps one decimal on the amount eaten', () => {
+    expect(proteinAgainstTarget(140.36, 160)).toBe('140.4 / 160 g protein')
+  })
+
+  it('shows the total alone without a target', () => {
+    expect(proteinAgainstTarget(140, null)).toBe('140 g protein')
   })
 })
 

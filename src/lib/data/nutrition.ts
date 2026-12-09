@@ -96,6 +96,8 @@ const SEARCH_LIMIT = 20
 const RECENT_LIMIT = 20
 const MY_FOODS_LIMIT = 200
 const MAX_RANGE_DAYS = 400
+// Supabase caps a response at 1,000 rows (max_rows) without saying so, which would drop whole entries.
+const DAY_TOTALS_ROW_LIMIT = 1000
 
 // ── Servings ─────────────────────────────────────────────────────────────────
 
@@ -154,7 +156,12 @@ export const getDayTotals = cache(async (
     .eq('user_id', userId)
     .gte('logged_on', fromDate)
     .lte('logged_on', toDate)
+    .limit(DAY_TOTALS_ROW_LIMIT)
   if (error) throw new DatabaseError('Failed to fetch day totals', error)
+  // A full page may be cut short, and partial totals would be wrong, so fail loudly instead.
+  if ((data ?? []).length >= DAY_TOTALS_ROW_LIMIT) {
+    throw new DatabaseError(`Too many entries to total between ${fromDate} and ${toDate}`)
+  }
 
   const rows = (data ?? []).map(row => parseRow(EntryRowSchema.pick({
     logged_on: true, kcal: true, protein_g: true, carbs_g: true, fat_g: true,
@@ -164,6 +171,20 @@ export const getDayTotals = cache(async (
     const { kcal, protein_g } = sumMacros(dayRows)
     return { date, entryCount: dayRows.length, kcal, protein_g }
   })
+})
+
+// History uses this to know when there is nothing older left to page to.
+export const getFirstLoggedDate = cache(async (userId: string): Promise<string | null> => {
+  const supabase = await getSupabaseServer()
+  const { data, error } = await supabase
+    .from('food_log_entries')
+    .select('logged_on')
+    .eq('user_id', userId)
+    .order('logged_on', { ascending: true })
+    .limit(1)
+  if (error) throw new DatabaseError('Failed to fetch first logged date', error)
+  const [first] = data ?? []
+  return first ? parseRow(EntryRowSchema.pick({ logged_on: true }), first, 'first logged date').logged_on : null
 })
 
 // ── Food reads ───────────────────────────────────────────────────────────────

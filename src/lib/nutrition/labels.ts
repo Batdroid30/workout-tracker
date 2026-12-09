@@ -28,8 +28,23 @@ export function formatKcal(kcal: number): string {
   return Math.round(kcal).toLocaleString('en-GB')
 }
 
+export function formatGrams(grams: number): string {
+  return grams.toLocaleString('en-GB', { maximumFractionDigits: 1 })
+}
+
 export function formatProtein(proteinG: number): string {
-  return `${proteinG.toLocaleString('en-GB', { maximumFractionDigits: 1 })} g protein`
+  return `${formatGrams(proteinG)} g protein`
+}
+
+// A null target means body stats are missing, so the total stands alone.
+export function kcalAgainstTarget(kcal: number, target: number | null): string {
+  if (target === null) return `${formatKcal(kcal)} kcal`
+  return `${formatKcal(kcal)} / ${formatKcal(target)} kcal`
+}
+
+export function proteinAgainstTarget(proteinG: number, target: number | null): string {
+  if (target === null) return formatProtein(proteinG)
+  return `${formatGrams(proteinG)} / ${formatProtein(target)}`
 }
 
 // Where a food came from matters more than whether it was verified: a lifter's own food is never checked.
