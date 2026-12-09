@@ -16,10 +16,13 @@ import { Button, Input, ToggleChip, getButtonClassName } from '@/components/ui'
 import { useDialog } from '@/providers/DialogProvider'
 import { resizeImageToDataUrl } from '@/lib/image/resize-image'
 import { useWorkoutStore } from '@/store/workout.store'
+import { TargetOverridesForm } from '@/components/profile/TargetOverridesForm'
+import type { ResolvedTargets } from '@/lib/nutrition/targets'
 
 interface ProfileFormProps {
   profile: Profile | null
   userEmail: string
+  calculatedTargets: ResolvedTargets | null
 }
 
 // ── Tile option shape ─────────────────────────────────────────────────────────
@@ -97,7 +100,7 @@ function TileGroup<T extends string>({ label, options, selected, saving, onSelec
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function ProfileForm({ profile, userEmail }: ProfileFormProps) {
+export function ProfileForm({ profile, userEmail, calculatedTargets }: ProfileFormProps) {
   const [firstName,    setFirstName]    = useState(profile?.first_name  || '')
   const [lastName,     setLastName]     = useState(profile?.last_name   || '')
   const [avatarUrl,    setAvatarUrl]    = useState(profile?.avatar_url  || '')
@@ -299,6 +302,8 @@ export function ProfileForm({ profile, userEmail }: ProfileFormProps) {
           {isSaving ? 'Saving...' : 'Save changes'}
         </Button>
       </form>
+
+      <TargetOverridesForm profile={profile} calculatedTargets={calculatedTargets} />
 
       {/* ── Training Profile ──────────────────────────────────────────── */}
       <div className="card p-4 space-y-5">

@@ -1,6 +1,8 @@
 import { User } from 'lucide-react'
 import { requireAuth } from '@/lib/auth'
 import { getProfile } from '@/lib/data/profile'
+import { getLatestBodyweight } from '@/lib/data/bodyweight'
+import { resolveCalculatedTargets } from '@/lib/nutrition/targets'
 import { BackButton } from '@/components/ui/BackButton'
 import { ClearDataButton } from '@/components/profile/ClearDataButton'
 import { ProfileForm } from '../profile/ProfileForm'
@@ -10,7 +12,12 @@ import { LongBreakCard } from '@/components/dashboard/LongBreakCard'
 
 export default async function AccountPage() {
   const { userId, session } = await requireAuth()
-  const [profile, trainingCycle] = await Promise.all([getProfile(userId), getTrainingCycle(userId)])
+  const [profile, trainingCycle, latestBodyweight] = await Promise.all([
+    getProfile(userId),
+    getTrainingCycle(userId),
+    getLatestBodyweight(userId),
+  ])
+  const calculatedTargets = resolveCalculatedTargets(profile, latestBodyweight?.weight_kg ?? null)
   const displayName = profile?.first_name
     ? `${profile.first_name}${profile.last_name ? ` ${profile.last_name}` : ''}`
     : 'Your account'
@@ -36,7 +43,7 @@ export default async function AccountPage() {
         </div>
       </header>
 
-      <ProfileForm profile={profile} userEmail={session.user.email || ''} />
+      <ProfileForm profile={profile} userEmail={session.user.email || ''} calculatedTargets={calculatedTargets} />
 
       {trainingCycle.offerRestart && (
         <div className="mt-8">

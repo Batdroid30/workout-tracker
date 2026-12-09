@@ -36,6 +36,9 @@ export interface Profile {
   height_cm:        number          | null
   age_years:        number          | null
   sex:              'male' | 'female' | null
+  // Nutrition targets the lifter set by hand; null = use the computed targets
+  calorie_target_override: number | null
+  protein_target_override: number | null
 }
 
 // Mirrors the public.exercises table. Note muscle_group / movement_pattern

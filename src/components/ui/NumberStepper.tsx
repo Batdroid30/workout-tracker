@@ -7,13 +7,15 @@ interface NumberStepperProps {
   step?: number
   min?: number
   max?: number
+  /** "decimal" shows a keypad with a decimal point; defaults to "numeric". */
+  inputMode?: 'numeric' | 'decimal'
 }
 
 /**
  * Mobile-friendly number input with − / + tap targets on either side.
  * Touch targets are 44 × 48 px to pass WCAG 2.5.5 minimum.
  */
-export function NumberStepper({ value, onChange, step = 1, min = 0, max = 999 }: NumberStepperProps) {
+export function NumberStepper({ value, onChange, step = 1, min = 0, max = 999, inputMode = 'numeric' }: NumberStepperProps) {
   const [localStr, setLocalStr] = useState(value.toString())
 
   // When the value changes from outside, show it — adjusting state during render,
@@ -56,7 +58,7 @@ export function NumberStepper({ value, onChange, step = 1, min = 0, max = 999 }:
       {/* Input */}
       <input
         type="text"
-        inputMode="numeric"
+        inputMode={inputMode}
         className="flex-1 min-w-0 bg-transparent text-center mono text-lg font-semibold text-primary focus:outline-none"
         value={localStr}
         onChange={e => setLocalStr(e.target.value)}

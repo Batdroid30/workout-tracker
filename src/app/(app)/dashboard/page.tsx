@@ -1,16 +1,20 @@
 import { requireAuth } from '@/lib/auth'
-import { getHomeData } from '@/lib/data/home'
+import { getHomeData, getNutritionToday } from '@/lib/data/home'
 import { greetingFor, homeDateLabel } from '@/lib/home'
 import { HomeHeader } from '@/components/home/HomeHeader'
 import { TodayCard } from '@/components/home/TodayCard'
 import { ThisWeekMuscles } from '@/components/home/ThisWeekMuscles'
 import { ThisWeekStats } from '@/components/home/ThisWeekStats'
+import { NutritionTodayCard } from '@/components/home/NutritionTodayCard'
 import { CoachNoteCard } from '@/components/home/CoachNoteCard'
 import { LatestHighlight } from '@/components/home/LatestHighlight'
 
 export default async function DashboardPage() {
   const { userId, session } = await requireAuth()
-  const { model, suggestion, routines, profile, missedWeeks, volumeLandmarks } = await getHomeData(userId)
+  const [{ model, suggestion, routines, profile, missedWeeks, volumeLandmarks }, nutritionToday] = await Promise.all([
+    getHomeData(userId),
+    getNutritionToday(userId),
+  ])
 
   const email = session?.user?.email ?? ''
   const firstName = profile?.first_name ?? (email.split('@')[0] || 'athlete')
@@ -33,6 +37,7 @@ export default async function DashboardPage() {
         volumeTonnes={model.volumeTonnes}
         readiness={model.readiness}
       />
+      <NutritionTodayCard totals={nutritionToday.totals} targets={nutritionToday.targets} />
       {model.coachNote && <CoachNoteCard note={model.coachNote} missedWeeks={missedWeeks} />}
       {model.highlight && <LatestHighlight highlight={model.highlight} />}
     </div>

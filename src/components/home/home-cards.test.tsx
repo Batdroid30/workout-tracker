@@ -9,6 +9,7 @@ import { ThisWeekStats } from './ThisWeekStats'
 import { CoachNoteCard } from './CoachNoteCard'
 import { LatestHighlight } from './LatestHighlight'
 import { HomeHeader } from './HomeHeader'
+import { NutritionTodayCard } from './NutritionTodayCard'
 
 describe('ThisWeekStats', () => {
   it('shows workouts, volume and a readiness score with its word', () => {
@@ -66,6 +67,36 @@ describe('LatestHighlight', () => {
     expect(markup).toContain('Push A')
     expect(markup).toContain('65 min')
     expect(markup).toContain('8.2 t')
+  })
+})
+
+describe('NutritionTodayCard', () => {
+  const totals = { kcal: 1200, protein_g: 90, carbs_g: 150, fat_g: 40 }
+
+  it('shows calories and protein against targets and links to the diary', () => {
+    const markup = renderToStaticMarkup(
+      <NutritionTodayCard totals={totals} targets={{ calories: 2000, proteinG: 160, isCustom: false }} />,
+    )
+    expect(markup).toContain('1,200 / 2,000 kcal')
+    expect(markup).toContain('90 / 160 g protein')
+    expect(markup).toContain('href="/nutrition"')
+  })
+
+  it('shows going over in neutral text, never red', () => {
+    const markup = renderToStaticMarkup(
+      <NutritionTodayCard totals={{ ...totals, kcal: 2300 }} targets={{ calories: 2000, proteinG: 160, isCustom: false }} />,
+    )
+    expect(markup).toContain('2,300 / 2,000 kcal')
+    expect(markup).not.toMatch(/text-danger|text-negative|bg-negative|red-/)
+  })
+
+  it('shows totals only, with a link to the account, when targets are unknown', () => {
+    const markup = renderToStaticMarkup(<NutritionTodayCard totals={totals} targets={null} />)
+    expect(markup).toContain('1,200 kcal')
+    expect(markup).toContain('90 g protein')
+    expect(markup).not.toContain(' / ')
+    expect(markup).toContain('href="/account"')
+    expect(markup).toContain('href="/nutrition"')
   })
 })
 

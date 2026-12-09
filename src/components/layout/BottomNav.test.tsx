@@ -46,14 +46,14 @@ function countMatches(markup: string, needle: string): number {
 }
 
 describe('BottomNavBar', () => {
-  it('renders the four tabs with the active one marked', () => {
+  it('renders the five tabs with the active one marked', () => {
     const markup = renderToStaticMarkup(
       <BottomNavBar activeTab="progress" collapsed={false} accessory={null} onExpand={noop} />,
     )
-    for (const href of ['/dashboard', '/routines', '/progress', '/coach']) {
+    for (const href of ['/dashboard', '/routines', '/nutrition', '/progress', '/coach']) {
       expect(markup).toContain(`href="${href}"`)
     }
-    for (const label of ['Home', 'Train', 'Progress', 'Coach']) {
+    for (const label of ['Home', 'Train', 'Food', 'Progress', 'Coach']) {
       expect(markup).toContain(label)
     }
     expect(countMatches(markup, 'aria-current="page"')).toBe(1)

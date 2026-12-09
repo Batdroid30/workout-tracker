@@ -152,7 +152,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         <div
           aria-live="polite"
           aria-atomic="false"
-          className="fixed bottom-20 left-0 right-0 z-50 flex flex-col gap-2 px-4 pointer-events-none"
+          className="fixed bottom-20 left-0 right-0 z-[250] flex flex-col gap-2 px-4 pointer-events-none"
         >
           {toasts.map(t => (
             <div key={t.id} className="pointer-events-auto">

@@ -1,6 +1,6 @@
-import { Dumbbell, House, Sparkles, TrendingUp, type LucideIcon } from 'lucide-react'
+import { Dumbbell, House, Sparkles, TrendingUp, Utensils, type LucideIcon } from 'lucide-react'
 
-export type TabId = 'home' | 'train' | 'progress' | 'coach'
+export type TabId = 'home' | 'train' | 'food' | 'progress' | 'coach'
 
 interface NavTab {
   id: TabId
@@ -12,6 +12,7 @@ interface NavTab {
 export const NAV_TABS: readonly NavTab[] = [
   { id: 'home',     href: '/dashboard', label: 'Home',     icon: House      },
   { id: 'train',    href: '/routines',  label: 'Train',    icon: Dumbbell   },
+  { id: 'food',     href: '/nutrition', label: 'Food',     icon: Utensils   },
   { id: 'progress', href: '/progress',  label: 'Progress', icon: TrendingUp },
   { id: 'coach',    href: '/coach',     label: 'Coach',    icon: Sparkles   },
 ] as const
@@ -22,6 +23,7 @@ const ROUTE_PREFIXES: readonly { prefix: string; tab: TabId }[] = [
   { prefix: '/dashboard', tab: 'home' },
   { prefix: '/account',   tab: 'home' },
   { prefix: '/routines',  tab: 'train' },
+  { prefix: '/nutrition', tab: 'food' },
   { prefix: '/progress',  tab: 'progress' },
   { prefix: '/history',   tab: 'progress' },
   { prefix: '/exercises', tab: 'progress' },

@@ -2,10 +2,12 @@ import { describe, it, expect } from 'vitest'
 import { NAV_TABS, getActiveTab, getAccessory } from './nav-config'
 
 describe('NAV_TABS', () => {
-  it('lists Home, Train, Progress and Coach in order', () => {
+  it('lists Home, Train, Food, Progress and Coach in order', () => {
+    expect(NAV_TABS.map(tab => tab.id)).toEqual(['home', 'train', 'food', 'progress', 'coach'])
     expect(NAV_TABS.map(tab => [tab.label, tab.href])).toEqual([
       ['Home', '/dashboard'],
       ['Train', '/routines'],
+      ['Food', '/nutrition'],
       ['Progress', '/progress'],
       ['Coach', '/coach'],
     ])
@@ -17,6 +19,9 @@ describe('getActiveTab', () => {
     ['/dashboard', 'home'],
     ['/account/import', 'home'],
     ['/routines/abc/edit', 'train'],
+    ['/nutrition', 'food'],
+    ['/nutrition/add', 'food'],
+    ['/nutrition/history', 'food'],
     ['/history', 'progress'],
     ['/exercises/12', 'progress'],
     ['/workout/9f3c', 'progress'],

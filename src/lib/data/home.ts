@@ -8,6 +8,11 @@ import { getProgressSnapshot } from '@/lib/data/progress-snapshot'
 import { getVolumeLandmarksByMuscle, type MuscleVolumeLandmarkPoint } from '@/lib/data/phase-coach'
 import { getSessionSuggestion, type SessionSuggestion } from '@/lib/data/splits'
 import { COACH_PR_WINDOW_DAYS, getCoachSignals } from '@/lib/data/coach-signals'
+import { getDiaryDay } from '@/lib/data/nutrition'
+import { getLatestBodyweight } from '@/lib/data/bodyweight'
+import { getLifterToday } from '@/lib/time-zone'
+import { sumMacros } from '@/lib/nutrition/macros'
+import { resolveNutritionTargets, type ResolvedTargets } from '@/lib/nutrition/targets'
 import { setVolume, workoutBodyweight } from '@/lib/load'
 import {
   pickCoachNote,
@@ -22,6 +27,7 @@ import {
   type ReadinessSummary,
 } from '@/lib/home'
 import type { Profile } from '@/types/database'
+import type { Macros } from '@/types/nutrition'
 
 const DEFAULT_WEEKLY_GOAL = 3
 
@@ -94,6 +100,24 @@ export interface HomeData {
   missedWeeks: number
   volumeLandmarks: MuscleVolumeLandmarkPoint[]
 }
+
+export interface NutritionToday {
+  totals: Macros
+  targets: ResolvedTargets | null
+}
+
+// Kept apart from getHomeData so the page can run both in parallel; getProfile is cached, so it's shared.
+export const getNutritionToday = cache(async (userId: string): Promise<NutritionToday> => {
+  const [entries, profile, latestBodyweight] = await Promise.all([
+    getLifterToday().then(today => getDiaryDay(userId, today)),
+    getProfile(userId),
+    getLatestBodyweight(userId),
+  ])
+  return {
+    totals: sumMacros(entries),
+    targets: resolveNutritionTargets(profile, latestBodyweight?.weight_kg ?? null),
+  }
+})
 
 export const getHomeData = cache(async (userId: string): Promise<HomeData> => {
   const [profile, routines, suggestion, signals, snapshot, todayReadiness, recentPRs, lastWorkout] = await Promise.all([
