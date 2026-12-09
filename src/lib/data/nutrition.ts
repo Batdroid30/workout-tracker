@@ -477,6 +477,14 @@ export async function saveMeal(userId: string, input: SavedMealInput, id?: strin
   return mealId
 }
 
+// Saved meal items using the food go with it (cascade); diary entries keep their snapshot
+// and lose only the link (set null), so past days read the same.
+export async function deleteFood(userId: string, id: string): Promise<void> {
+  const supabase = await getSupabaseServer()
+  const { error } = await supabase.from('foods').delete().eq('created_by', userId).eq('id', id)
+  if (error) throw new DatabaseError('Failed to delete food', error)
+}
+
 export async function deleteSavedMeal(userId: string, id: string): Promise<void> {
   const supabase = await getSupabaseServer()
   const { error } = await supabase.from('saved_meals').delete().eq('user_id', userId).eq('id', id)

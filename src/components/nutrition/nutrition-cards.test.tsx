@@ -170,6 +170,11 @@ const ROTI: Food = {
 }
 
 describe('FoodResultRow', () => {
+  it('offers delete only when given a delete handler', () => {
+    expect(renderToStaticMarkup(<FoodResultRow food={ROTI} onPick={vi.fn()} />)).not.toContain('Delete Roti')
+    expect(renderToStaticMarkup(<FoodResultRow food={ROTI} onPick={vi.fn()} onDelete={vi.fn()} />)).toContain('aria-label="Delete Roti"')
+  })
+
   it('shows a verified food with kcal for its first serving', () => {
     const markup = renderToStaticMarkup(<FoodResultRow food={ROTI} onPick={vi.fn()} />)
     expect(markup).toContain('Roti')

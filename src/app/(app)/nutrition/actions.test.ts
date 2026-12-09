@@ -9,6 +9,7 @@ vi.mock('@/lib/data/nutrition', () => ({
   quickAdd: vi.fn(),
   updateEntry: vi.fn(),
   deleteEntry: vi.fn(),
+  deleteFood: vi.fn(),
   getFood: vi.fn(),
   createFood: vi.fn(),
   saveMeal: vi.fn(),
@@ -22,13 +23,14 @@ import { revalidatePath } from 'next/cache'
 import { requireAuth } from '@/lib/auth'
 import { getLifterToday } from '@/lib/time-zone'
 import { updateProfile } from '@/lib/data/profile'
-import { addEntry, copyMeal, deleteEntry, getFood, logSavedMeal, quickAdd, saveMeal } from '@/lib/data/nutrition'
+import { addEntry, copyMeal, deleteEntry, deleteFood, getFood, logSavedMeal, quickAdd, saveMeal } from '@/lib/data/nutrition'
 import { DatabaseError } from '@/lib/errors'
 import {
   addEntryAction,
   copyMealAction,
   logSavedMealAction,
   deleteEntryAction,
+  deleteFoodAction,
   quickAddAction,
   saveMealAction,
   saveTargetOverridesAction,
@@ -126,6 +128,21 @@ describe('copyMealAction', () => {
 
     expect(result).toEqual({ success: false, error: 'Nothing to copy from that day.' })
     expect(revalidatePath).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteFoodAction', () => {
+  it('deletes the food as the signed-in user and refreshes the diary', async () => {
+    const id = '7f1c2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b'
+
+    expect((await deleteFoodAction(id)).success).toBe(true)
+    expect(deleteFood).toHaveBeenCalledWith(SESSION_USER_ID, id)
+    expect(revalidatePath).toHaveBeenCalledWith('/nutrition', 'layout')
+  })
+
+  it('rejects an id that is not a uuid without deleting', async () => {
+    expect((await deleteFoodAction('not-an-id')).success).toBe(false)
+    expect(deleteFood).not.toHaveBeenCalled()
   })
 })
 

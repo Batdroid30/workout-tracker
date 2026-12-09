@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useDeleteFood } from '@/hooks/useDeleteFood'
 import { ToggleChip } from '@/components/ui'
 import type { RecentFood } from '@/lib/data/nutrition'
 import type { FoodPick } from '@/lib/nutrition/entry-edit'
@@ -30,6 +31,19 @@ interface FoodListsProps {
   onPickSavedMeal: (meal: SavedMeal) => void
 }
 
+function MyFoodRows({ myFoods, onPickFood }: Pick<FoodListsProps, 'myFoods' | 'onPickFood'>) {
+  const deleteFood = useDeleteFood()
+  return myFoods.map(food => (
+    <FoodResultRow
+      key={food.id}
+      food={food}
+      onPick={picked => onPickFood({ food: picked })}
+      onDelete={doomed => { void deleteFood.remove(doomed) }}
+      isDeleteDisabled={deleteFood.isPending}
+    />
+  ))
+}
+
 // A recent food opens at the amount it was last logged with.
 function BrowseRows({ tab, recents, savedMeals, myFoods, onPickFood, onPickSavedMeal }: FoodListsProps & { tab: BrowseTab }) {
   if (tab === 'recent') {
@@ -42,7 +56,7 @@ function BrowseRows({ tab, recents, savedMeals, myFoods, onPickFood, onPickSaved
     ))
   }
   if (tab === 'saved') return savedMeals.map(meal => <SavedMealRow key={meal.id} meal={meal} onPick={onPickSavedMeal} />)
-  return myFoods.map(food => <FoodResultRow key={food.id} food={food} onPick={picked => onPickFood({ food: picked })} />)
+  return <MyFoodRows myFoods={myFoods} onPickFood={onPickFood} />
 }
 
 export function FoodBrowser(props: FoodListsProps) {

@@ -21,6 +21,7 @@ import {
   copyMeal,
   createFood,
   deleteEntry,
+  deleteFood,
   deleteSavedMeal,
   getFood,
   logSavedMeal,
@@ -109,6 +110,13 @@ export async function createFoodAction(input: unknown): Promise<ActionResult<Foo
     const food = await createFood(userId, CreateFoodSchema.parse(input))
     revalidateDiary()
     return food
+  })
+}
+
+export async function deleteFoodAction(id: unknown): Promise<ActionResult> {
+  return runAuthed('deleteFoodAction', async (userId) => {
+    await deleteFood(userId, z.string().uuid().parse(id))
+    revalidateDiary()
   })
 }
 
