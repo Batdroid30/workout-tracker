@@ -324,6 +324,14 @@ async function recomputeSnapshot(userId: string, entry: FoodLogEntry, input: Upd
   }
 }
 
+// A food-less entry keeps its weight scaled to the new quantity, so a weighed entry
+// whose food was later deleted still reads "150 g". Quick adds have no weight to keep.
+export function updatedGrams(entry: FoodLogEntry, input: UpdateEntryInput): number | null {
+  if (entry.food_id) return input.grams
+  if (entry.grams === null) return null
+  return Math.round(((entry.grams * input.quantity) / entry.quantity) * 10) / 10
+}
+
 export async function updateEntry(userId: string, input: UpdateEntryInput): Promise<void> {
   const entry = await fetchEntryForUpdate(userId, input.id)
   const snapshot = await recomputeSnapshot(userId, entry, input)
@@ -333,7 +341,7 @@ export async function updateEntry(userId: string, input: UpdateEntryInput): Prom
     .update({
       serving_label: input.serving_label,
       quantity: input.quantity,
-      grams: entry.food_id ? input.grams : null,
+      grams: updatedGrams(entry, input),
       ...snapshot,
     })
     .eq('user_id', userId)

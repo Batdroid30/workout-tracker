@@ -4,7 +4,7 @@ vi.mock('@/lib/supabase/server', () => ({ getSupabaseServer: vi.fn() }))
 
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { DatabaseError } from '@/lib/errors'
-import { getDayTotals, getFirstLoggedDate, searchFoods, toEntry, toFood } from './nutrition'
+import { getDayTotals, getFirstLoggedDate, searchFoods, toEntry, toFood, updatedGrams } from './nutrition'
 
 // Every builder method returns the query; awaiting the query resolves to the canned response.
 // The client must not be thenable itself, or awaiting getSupabaseServer() would unwrap it.
@@ -127,5 +127,36 @@ describe('getFirstLoggedDate', () => {
   it('returns null when nothing has been logged', async () => {
     mockQueryResult({ data: [], error: null })
     await expect(getFirstLoggedDate('user-empty')).resolves.toBeNull()
+  })
+})
+
+describe('updatedGrams', () => {
+  const entry = {
+    id: '44444444-4444-4444-8444-444444444444',
+    logged_on: '2026-12-06',
+    meal: 'lunch' as const,
+    food_id: null,
+    name: 'Deleted food',
+    serving_label: '1 bowl',
+    quantity: 2,
+    grams: 300,
+    kcal: 400,
+    protein_g: 20,
+    carbs_g: 50,
+    fat_g: 10,
+  }
+  // The client always sends grams; a food-less edit ignores them.
+  const input = { id: entry.id, serving_label: '1 bowl', quantity: 3, grams: 999 }
+
+  it('takes the weight from the edit when the food still exists', () => {
+    expect(updatedGrams({ ...entry, food_id: '11111111-1111-4111-8111-111111111111' }, { ...input, grams: 450 })).toBe(450)
+  })
+
+  it('scales the stored weight when the food is gone', () => {
+    expect(updatedGrams(entry, input)).toBe(450)
+  })
+
+  it('keeps a quick add weightless', () => {
+    expect(updatedGrams({ ...entry, grams: null }, input)).toBeNull()
   })
 })
