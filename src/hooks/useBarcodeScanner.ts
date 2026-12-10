@@ -19,6 +19,8 @@ interface StreamLike {
 
 // About ten reads a second: quick to catch a code, light on an older phone's battery.
 const SCAN_INTERVAL_MS = 100
+// About a second of reads that all throw means the reader is broken, not just a blurry frame.
+const MAX_FAILED_READS = 10
 const HAVE_CURRENT_DATA = 2
 
 export function stopStream(stream: StreamLike | null): void {
@@ -38,7 +40,7 @@ function wait(milliseconds: number): Promise<void> {
 
 async function readFrame(reader: BarcodeReader, video: HTMLVideoElement): Promise<string | null> {
   if (video.readyState < HAVE_CURRENT_DATA) return null
-  return firstValidCode(await reader.detect(video).catch(() => []))
+  return firstValidCode(await reader.detect(video))
 }
 
 // The camera starts only from a tap (`start`), which iPhones require, and always stops on
@@ -65,14 +67,23 @@ export function useBarcodeScanner(onCode: (code: string) => void): BarcodeScanne
 
   // One read at a time: the first valid code stops the camera, then is reported exactly once.
   const scanUntilFound = useCallback(async (reader: BarcodeReader, run: number) => {
+    let failedReads = 0
     while (runRef.current === run) {
       await wait(SCAN_INTERVAL_MS)
       const video = videoRef.current
       if (!video || runRef.current !== run) return
-      const code = await readFrame(reader, video)
-      if (code && runRef.current === run) {
+      const code = await readFrame(reader, video).then(
+        read => { failedReads = 0; return read },
+        () => { failedReads += 1; return null },
+      )
+      if (runRef.current !== run) return
+      if (code) {
         stop()
-        onCodeRef.current(code)
+        return onCodeRef.current(code)
+      }
+      if (failedReads >= MAX_FAILED_READS) {
+        stop()
+        return setStatus('failed')
       }
     }
   }, [stop])
@@ -81,12 +92,10 @@ export function useBarcodeScanner(onCode: (code: string) => void): BarcodeScanne
     if (!navigator.mediaDevices?.getUserMedia) return setStatus('unavailable')
     const run = ++runRef.current
     setStatus('loading')
+    // Both begin inside the tap, so iOS still treats the camera request as user-initiated.
+    const streamPromise = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
     try {
-      // Both begin inside the tap, so iOS still treats the camera request as user-initiated.
-      const [reader, stream] = await Promise.all([
-        createBarcodeReader(),
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }),
-      ])
+      const [reader, stream] = await Promise.all([createBarcodeReader(), streamPromise])
       if (runRef.current !== run || !videoRef.current) return stopStream(stream)
       streamRef.current = stream
       videoRef.current.srcObject = stream
@@ -94,6 +103,9 @@ export function useBarcodeScanner(onCode: (code: string) => void): BarcodeScanne
       setStatus('scanning')
       void scanUntilFound(reader, run)
     } catch (error: unknown) {
+      // If the reader failed first, the camera may still be starting: stop it once it arrives.
+      streamPromise.then(stopStream, () => {})
+      if (runRef.current !== run) return
       stop()
       setStatus(statusForCameraError(error))
     }

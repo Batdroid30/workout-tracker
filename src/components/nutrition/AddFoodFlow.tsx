@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import { Plus, ScanBarcode, Zap } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { useAddFoodActions, type AddFoodActions } from '@/hooks/useAddFoodActions'
@@ -32,7 +32,7 @@ interface ActiveSheetProps {
   sheet: OpenSheet
   target: DiaryTarget
   actions: AddFoodActions
-  onOpen: (sheet: OpenSheet) => void
+  onOpen: Dispatch<SetStateAction<OpenSheet | null>>
   onClose: () => void
 }
 
@@ -49,7 +49,9 @@ function ActiveSheet({ sheet, target, actions, onOpen, onClose }: ActiveSheetPro
     return <QuickAddSheet target={target} isPending={isBusy} onSubmit={actions.quickAdd} onClose={onClose} />
   }
   if (sheet.kind === 'scan') {
-    const lookUp = (code: string) => actions.lookupBarcode(code, lookup => onOpen(sheetForLookup(lookup)))
+    // Only while the scanner is still open: a slow lookup must not replace a sheet the lifter moved on to.
+    const openResult = (lookup: BarcodeLookup) => onOpen(current => (current?.kind === 'scan' ? sheetForLookup(lookup) : current))
+    const lookUp = (code: string) => actions.lookupBarcode(code, openResult)
     return <BarcodeScannerSheet isLookingUp={isBusy} onCode={lookUp} onClose={onClose} />
   }
   if (sheet.kind === 'createFood') {
