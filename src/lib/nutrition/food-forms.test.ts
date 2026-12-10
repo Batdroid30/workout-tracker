@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   createFoodInput,
+  fieldsFromOffDraft,
   hasPartialServing,
+  nutrientsChanged,
+  prefillFromLookup,
   quickAddInput,
   targetOverridesInput,
   type CreateFoodFields,
@@ -47,7 +50,7 @@ const PER_100G: CreateFoodFields = {
 describe('createFoodInput', () => {
   it('builds a per-100 g food with blank macros as zero and no serving', () => {
     expect(createFoodInput(PER_100G)).toEqual({
-      name: 'Poha', basis: 'per100g', kcal: 130, protein_g: 2.5, carbs_g: 0, fat_g: 3,
+      name: 'Poha', basis: 'per100g', kcal: 130, protein_g: 2.5, carbs_g: 0, fat_g: 3, source: 'user',
     })
   })
 
@@ -116,5 +119,68 @@ describe('targetOverridesInput', () => {
       success: false,
       error: 'Protein must be a whole number from 20 to 400 g.',
     })
+  })
+})
+
+const OFF_DRAFT = {
+  name: 'MuscleBlaze Whey',
+  kcal: 391.6,
+  protein_g: 70,
+  carbs_g: 9.5,
+  fat_g: 5.2,
+  serving: { label: '1 scoop (30 g)', grams: 30 },
+  missing: [],
+}
+
+describe('fieldsFromOffDraft', () => {
+  it('round-trips to the draft values per 100 g', () => {
+    expect(createFoodInput(fieldsFromOffDraft(OFF_DRAFT))).toEqual({
+      name: 'MuscleBlaze Whey',
+      basis: 'per100g',
+      serving_label: '1 scoop (30 g)',
+      serving_grams: 30,
+      kcal: 391.6,
+      protein_g: 70,
+      carbs_g: 9.5,
+      fat_g: 5.2,
+      source: 'user',
+    })
+  })
+
+  it('leaves the serving blank when the draft has none', () => {
+    expect(fieldsFromOffDraft({ ...OFF_DRAFT, serving: null })).toMatchObject({ servingLabel: '', servingGrams: '' })
+  })
+})
+
+describe('nutrientsChanged', () => {
+  const original = fieldsFromOffDraft(OFF_DRAFT)
+
+  it('ignores name and serving label edits', () => {
+    expect(nutrientsChanged(original, { ...original, name: 'My whey', servingLabel: '1 scoop' })).toBe(false)
+  })
+
+  it('treats the same number written differently as unchanged', () => {
+    expect(nutrientsChanged(original, { ...original, protein: '70.0' })).toBe(false)
+  })
+
+  it('notices a changed nutrient or serving weight', () => {
+    expect(nutrientsChanged(original, { ...original, protein: '72' })).toBe(true)
+    expect(nutrientsChanged(original, { ...original, servingGrams: '33' })).toBe(true)
+  })
+})
+
+describe('prefillFromLookup', () => {
+  it('fills every value from Open Food Facts', () => {
+    expect(prefillFromLookup({ kind: 'off', barcode: '8906116953181', draft: OFF_DRAFT })).toEqual({
+      fields: fieldsFromOffDraft(OFF_DRAFT),
+      barcode: '8906116953181',
+      fromOff: true,
+      missing: [],
+    })
+  })
+
+  it('fills only the name when the product was not found', () => {
+    const prefill = prefillFromLookup({ kind: 'notFound', barcode: '0000000000000', name: 'Mystery bar' })
+    expect(prefill).toMatchObject({ barcode: '0000000000000', fromOff: false, fields: { name: 'Mystery bar', kcal: '' } })
   })
 })
