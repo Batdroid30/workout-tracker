@@ -32,6 +32,12 @@ export interface Food extends Macros {
   servings: FoodServing[]
 }
 
+// alreadySaved: the barcode was already on one of the lifter's foods, so that food came back instead.
+export interface CreatedFood {
+  food: Food
+  alreadySaved: boolean
+}
+
 // Macros are the snapshot taken at log time, for the whole entry (not per 100 g).
 // food_id is null for quick add, or once the food has been deleted.
 export interface FoodLogEntry extends Macros {

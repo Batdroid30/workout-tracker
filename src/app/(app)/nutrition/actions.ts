@@ -35,7 +35,7 @@ import { updateProfile } from '@/lib/data/profile'
 import { OffLookupError, ValidationError } from '@/lib/errors'
 import { BarcodeSchema, type BarcodeLookup } from '@/lib/nutrition/barcode'
 import { fetchOffProduct } from '@/lib/nutrition/open-food-facts'
-import type { Food } from '@/types/nutrition'
+import type { CreatedFood, Food } from '@/types/nutrition'
 
 const FUTURE_DAY_MESSAGE = "Can't log food for a future day."
 const FOOD_GONE_MESSAGE = 'That food is no longer available.'
@@ -113,11 +113,11 @@ export async function quickAddAction(input: unknown): Promise<ActionResult> {
   })
 }
 
-export async function createFoodAction(input: unknown): Promise<ActionResult<Food>> {
+export async function createFoodAction(input: unknown): Promise<ActionResult<CreatedFood>> {
   return runAuthed('createFoodAction', async (userId) => {
-    const food = await createFood(userId, CreateFoodSchema.parse(input))
+    const created = await createFood(userId, CreateFoodSchema.parse(input))
     revalidateDiary()
-    return food
+    return created
   })
 }
 

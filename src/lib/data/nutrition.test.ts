@@ -192,7 +192,7 @@ const SCANNED_INPUT = {
 describe('createFood with a barcode', () => {
   it('saves the barcode and source, never source_ref', async () => {
     const queries = mockQuerySequence([{ data: { ...FOOD_ROW, source: 'off', food_servings: undefined }, error: null }])
-    await createFood('user-scan', SCANNED_INPUT)
+    await expect(createFood('user-scan', SCANNED_INPUT)).resolves.toMatchObject({ alreadySaved: false })
     const payload = queries[0].insert.mock.calls[0][0]
     expect(payload).toMatchObject({ barcode: '8906116953181', source: 'off', created_by: 'user-scan' })
     expect(payload).not.toHaveProperty('source_ref')
@@ -203,6 +203,6 @@ describe('createFood with a barcode', () => {
       { data: null, error: { code: '23505', message: 'duplicate key' } },
       { data: { ...FOOD_ROW, name: 'Earlier whey' }, error: null },
     ])
-    await expect(createFood('user-scan', SCANNED_INPUT)).resolves.toMatchObject({ name: 'Earlier whey' })
+    await expect(createFood('user-scan', SCANNED_INPUT)).resolves.toMatchObject({ alreadySaved: true, food: { name: 'Earlier whey' } })
   })
 })
