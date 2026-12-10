@@ -12,7 +12,7 @@ import {
 import { OFFLINE_MESSAGE, isOffline, useOnlineAction, type OnlineAction } from '@/hooks/useOnlineAction'
 import { useConfirmOnce, type ConfirmOptions } from '@/hooks/useConfirmOnce'
 import { useToast } from '@/providers/ToastProvider'
-import type { BarcodeLookup } from '@/lib/nutrition/barcode'
+import { DUPLICATE_BARCODE_MESSAGE, type BarcodeLookup } from '@/lib/nutrition/barcode'
 import type { EntryAmount } from '@/lib/nutrition/entry-edit'
 import type { DiaryTarget } from '@/lib/nutrition/food-forms'
 import { MEAL_LABELS } from '@/lib/nutrition/labels'
@@ -76,7 +76,10 @@ export function useAddFoodActions({ date, meal }: DiaryTarget): AddFoodActions {
     createFood: (input, onCreated) => {
       void run(async () => {
         const result = await createFoodAction(input)
-        if (result.success) onCreated(result.data)
+        if (!result.success) return result
+        // The reviewed values weren't saved, so say why the earlier food opens instead.
+        if (result.data.alreadySaved) toast.info(DUPLICATE_BARCODE_MESSAGE)
+        onCreated(result.data.food)
         return result
       })
     },

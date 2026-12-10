@@ -112,16 +112,21 @@ export interface FoodPrefill {
 
 const NUTRIENT_FIELDS = ['kcal', 'protein', 'carbs', 'fat', 'servingGrams'] as const
 
+// Labels print one decimal; OFF often stores computed values like 23.333333.
+function oneDecimal(value: number): string {
+  return String(Math.round(value * 10) / 10)
+}
+
 export function fieldsFromOffDraft(draft: OffDraft): CreateFoodFields {
   return {
     name: draft.name,
     basis: 'per100g',
     servingLabel: draft.serving?.label ?? '',
-    servingGrams: draft.serving ? String(draft.serving.grams) : '',
-    kcal: String(draft.kcal),
-    protein: String(draft.protein_g),
-    carbs: String(draft.carbs_g),
-    fat: String(draft.fat_g),
+    servingGrams: draft.serving ? oneDecimal(draft.serving.grams) : '',
+    kcal: oneDecimal(draft.kcal),
+    protein: oneDecimal(draft.protein_g),
+    carbs: oneDecimal(draft.carbs_g),
+    fat: oneDecimal(draft.fat_g),
   }
 }
 

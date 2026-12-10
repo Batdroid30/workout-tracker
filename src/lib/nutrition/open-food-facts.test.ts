@@ -44,6 +44,16 @@ describe('toOffResult', () => {
     })
   })
 
+  it('reads null fields as missing instead of failing the lookup', () => {
+    const result = toOffResult(product({ serving_size: null, serving_quantity: null }, { fat_100g: null }))
+    expect(result).toMatchObject({ kind: 'found', draft: { serving: null, fat_g: 0, missing: ['fat_g'] } })
+  })
+
+  it('keeps the values of a product with no name, leaving the name for the lifter', () => {
+    const result = toOffResult(product({ product_name: null, brands: undefined }))
+    expect(result).toMatchObject({ kind: 'found', draft: { name: '', kcal: 391.6, protein_g: 70 } })
+  })
+
   it('treats a product without energy as not found, keeping its name', () => {
     expect(toOffResult(product({}, { 'energy-kcal_100g': undefined }))).toEqual({ kind: 'notFound', name: 'MuscleBlaze Whey' })
   })

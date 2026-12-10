@@ -2,6 +2,7 @@ import { cache } from 'react'
 import { z } from 'zod'
 import { getSupabaseServer } from '@/lib/supabase/server'
 import { DatabaseError, ValidationError } from '@/lib/errors'
+import { DUPLICATE_BARCODE_MESSAGE } from '@/lib/nutrition/barcode'
 import { macrosForGrams, sumMacros } from '@/lib/nutrition/macros'
 import { shiftDate } from '@/lib/nutrition/dates'
 import type { DayTotal } from '@/lib/nutrition/history'
@@ -12,7 +13,7 @@ import type {
   SavedMealInput,
   UpdateEntryInput,
 } from '@/lib/nutrition/schemas'
-import { MEALS, type Food, type FoodLogEntry, type Meal, type SavedMeal } from '@/types/nutrition'
+import { MEALS, type CreatedFood, type Food, type FoodLogEntry, type Meal, type SavedMeal } from '@/types/nutrition'
 
 // ── Row schemas ──────────────────────────────────────────────────────────────
 
@@ -403,14 +404,14 @@ export async function getFoodByBarcode(userId: string, barcode: string): Promise
 }
 
 // A barcode the lifter already saved (a double tap, or a scan in another tab) opens that food instead.
-async function existingBarcodeFood(userId: string, barcode: string): Promise<Food> {
+async function existingBarcodeFood(userId: string, barcode: string): Promise<CreatedFood> {
   const existing = await getFoodByBarcode(userId, barcode)
-  if (!existing) throw new ValidationError('You already have a food with this barcode.')
-  return existing
+  if (!existing) throw new ValidationError(DUPLICATE_BARCODE_MESSAGE)
+  return { food: existing, alreadySaved: true }
 }
 
 // Scanned foods keep their barcode only in `barcode`: `source_ref` is unique across all users.
-export async function createFood(userId: string, input: CreateFoodInput): Promise<Food> {
+export async function createFood(userId: string, input: CreateFoodInput): Promise<CreatedFood> {
   const supabase = await getSupabaseServer()
   const { data, error } = await supabase
     .from('foods')
@@ -436,7 +437,7 @@ export async function createFood(userId: string, input: CreateFoodInput): Promis
     if (servingError) throw new DatabaseError('Failed to create food serving', servingError)
     servings.push(serving)
   }
-  return toFood({ ...data, food_servings: servings })
+  return { food: toFood({ ...data, food_servings: servings }), alreadySaved: false }
 }
 
 // ── Saved meal writes ────────────────────────────────────────────────────────

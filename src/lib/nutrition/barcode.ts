@@ -8,6 +8,7 @@ export type BarcodeLookup =
   | { kind: 'notFound'; barcode: string; name?: string }
 
 export const BAD_BARCODE_MESSAGE = 'That barcode didn\'t read right. Try again.'
+export const DUPLICATE_BARCODE_MESSAGE = 'You already have a food with this barcode.'
 
 // GS1 mod-10: weights 3,1,3,… from the digit next to the check digit, moving left.
 function checkDigit(payload: string): number {

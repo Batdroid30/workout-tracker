@@ -25,17 +25,18 @@ export interface OffDraft {
 
 export type OffResult = { kind: 'found'; draft: OffDraft } | { kind: 'notFound'; name?: string }
 
-// OFF sends numbers as numbers or numeric strings, depending on who entered the product.
-const OffNumber = z.union([z.number(), z.string()]).optional()
-  .transform(value => (value === undefined || value === '' ? undefined : Number(value)))
+// OFF sends numbers as numbers or numeric strings, depending on who entered the product,
+// and null for a field someone cleared: that reads as missing, never as a failed lookup.
+const OffNumber = z.union([z.number(), z.string()]).nullish()
+  .transform(value => (value === undefined || value === null || value === '' ? undefined : Number(value)))
   .transform(value => (value !== undefined && Number.isFinite(value) ? value : undefined))
 
 const OffResponseSchema = z.object({
   status: z.number(),
   product: z.object({
-    product_name: z.string().optional(),
-    brands: z.string().optional(),
-    serving_size: z.string().optional(),
+    product_name: z.string().nullish(),
+    brands: z.string().nullish(),
+    serving_size: z.string().nullish(),
     serving_quantity: OffNumber,
     nutriments: z.object({
       'energy-kcal_100g': OffNumber,
@@ -43,8 +44,8 @@ const OffResponseSchema = z.object({
       proteins_100g: OffNumber,
       carbohydrates_100g: OffNumber,
       fat_100g: OffNumber,
-    }).optional(),
-  }).optional(),
+    }).nullish(),
+  }).nullish(),
 })
 
 type OffProduct = NonNullable<z.infer<typeof OffResponseSchema>['product']>
@@ -85,14 +86,15 @@ function draftFor(product: OffProduct, name: string): OffDraft | null {
   return { name, kcal, protein_g: protein, carbs_g: carbs ?? 0, fat_g: fat ?? 0, serving: servingFor(product), missing }
 }
 
-// An unusable product counts as not found, keeping its name so the lifter only types the numbers.
+// A product with values but no name still prefills them: the lifter only types the name.
+// One without usable values counts as not found, keeping its name so only the numbers are typed.
 export function toOffResult(json: unknown): OffResult {
   const parsed = OffResponseSchema.safeParse(json)
   if (!parsed.success) throw new OffLookupError('Unexpected Open Food Facts response', parsed.error)
   const { status, product } = parsed.data
   if (status !== 1 || !product) return { kind: 'notFound' }
   const name = productName(product)
-  const draft = name ? draftFor(product, name) : null
+  const draft = draftFor(product, name ?? '')
   if (draft) return { kind: 'found', draft }
   return name ? { kind: 'notFound', name } : { kind: 'notFound' }
 }
