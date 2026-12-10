@@ -125,6 +125,28 @@ describe('SearchResults', () => {
 })
 
 describe('CreateFoodSheet', () => {
+  const offPrefill = {
+    fields: { name: 'MuscleBlaze Whey', basis: 'per100g' as const, servingLabel: '', servingGrams: '', kcal: '391.6', protein: '70', carbs: '', fat: '5.2' },
+    barcode: '8906116953181',
+    fromOff: true,
+    missing: ['carbs_g' as const],
+  }
+
+  it('shows Open Food Facts values for review, with the credit', () => {
+    const markup = renderToStaticMarkup(<CreateFoodSheet prefill={offPrefill} isPending={false} onSubmit={vi.fn()} onClose={vi.fn()} />)
+    expect(markup).toContain('From Open Food Facts. Check against the label.')
+    expect(markup).toContain('Product data © Open Food Facts contributors (ODbL)')
+    expect(markup).toContain('value="MuscleBlaze Whey"')
+    expect(markup).toContain('Carbs not on Open Food Facts — check the label.')
+  })
+
+  it('asks for the label when the product was not found, without the credit', () => {
+    const notFound = { ...offPrefill, fromOff: false, missing: [] }
+    const markup = renderToStaticMarkup(<CreateFoodSheet prefill={notFound} isPending={false} onSubmit={vi.fn()} onClose={vi.fn()} />)
+    expect(markup).toContain('Not found. Type the values from the label and we&#x27;ll remember this barcode.')
+    expect(markup).not.toContain('Open Food Facts contributors')
+  })
+
   it('ties each visible label to its input', () => {
     const markup = renderToStaticMarkup(<CreateFoodSheet isPending={false} onSubmit={vi.fn()} onClose={vi.fn()} />)
     for (const label of ['Name', 'Calories (kcal)']) {

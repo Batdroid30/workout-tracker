@@ -7,6 +7,8 @@ import {
   type TargetOverridesInput,
 } from './schemas'
 import type { ActionResult } from './action-result'
+import type { BarcodeLookup } from './barcode'
+import type { OffDraft } from './open-food-facts'
 import type { Meal } from '@/types/nutrition'
 
 // Form fields hold the raw text the lifter typed; these turn them into validated action input.
@@ -97,4 +99,45 @@ export function createFoodInput(fields: CreateFoodFields): CreateFoodInput | nul
     fat_g: parseNumber(fields.fat) ?? 0,
   })
   return result.success ? result.data : null
+}
+
+// ── Scanned foods ────────────────────────────────────────────────────────────
+
+export interface FoodPrefill {
+  fields: CreateFoodFields
+  barcode: string
+  fromOff: boolean
+  missing: OffDraft['missing']
+}
+
+const NUTRIENT_FIELDS = ['kcal', 'protein', 'carbs', 'fat', 'servingGrams'] as const
+
+export function fieldsFromOffDraft(draft: OffDraft): CreateFoodFields {
+  return {
+    name: draft.name,
+    basis: 'per100g',
+    servingLabel: draft.serving?.label ?? '',
+    servingGrams: draft.serving ? String(draft.serving.grams) : '',
+    kcal: String(draft.kcal),
+    protein: String(draft.protein_g),
+    carbs: String(draft.carbs_g),
+    fat: String(draft.fat_g),
+  }
+}
+
+// Compared as numbers, so retyping "70" as "70.0" doesn't take the Open Food Facts label away.
+export function nutrientsChanged(original: CreateFoodFields, current: CreateFoodFields): boolean {
+  if (original.basis !== current.basis) return true
+  return NUTRIENT_FIELDS.some(key => parseNumber(original[key]) !== parseNumber(current[key]))
+}
+
+const EMPTY_FOOD_FIELDS: CreateFoodFields = {
+  name: '', basis: 'per100g', servingLabel: '', servingGrams: '', kcal: '', protein: '', carbs: '', fat: '',
+}
+
+export function prefillFromLookup(lookup: Exclude<BarcodeLookup, { kind: 'own' }>): FoodPrefill {
+  if (lookup.kind === 'off') {
+    return { fields: fieldsFromOffDraft(lookup.draft), barcode: lookup.barcode, fromOff: true, missing: lookup.draft.missing }
+  }
+  return { fields: { ...EMPTY_FOOD_FIELDS, name: lookup.name ?? '' }, barcode: lookup.barcode, fromOff: false, missing: [] }
 }

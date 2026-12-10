@@ -72,3 +72,6 @@ export function foodServingHint(food: Food): FoodServingHint {
 // Required attribution for the seeded catalogue, shown wherever its foods are browsed
 // (see the spec's data-source table).
 export const DATA_CREDIT = 'Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central.'
+
+// Add food also lists scanned products, which come from Open Food Facts (ODbL).
+export const ADD_FOOD_CREDIT = 'Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central, Open Food Facts.'

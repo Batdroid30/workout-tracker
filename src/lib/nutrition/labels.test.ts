@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ADD_FOOD_CREDIT,
+  DATA_CREDIT,
   entryServingText,
   foodBadge,
   foodServingHint,
@@ -107,5 +109,15 @@ describe('foodServingHint', () => {
 
   it('falls back to 100 g when the food has no servings', () => {
     expect(foodServingHint({ ...ROTI, servings: [] })).toEqual({ label: '100 g', kcal: 120 })
+  })
+})
+
+describe('data credits', () => {
+  it('adds Open Food Facts to the credit on Add food, where scanned products show up', () => {
+    expect(ADD_FOOD_CREDIT).toBe('Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central, Open Food Facts.')
+  })
+
+  it('keeps the diary footer credit unchanged', () => {
+    expect(DATA_CREDIT).toBe('Food data: Indian Nutrient Databank (INDB), ICMR-NIN IFCT 2017, USDA FoodData Central.')
   })
 })
