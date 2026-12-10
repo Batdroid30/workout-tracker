@@ -6,11 +6,13 @@ import {
   addEntryAction,
   createFoodAction,
   logSavedMealAction,
+  lookupBarcodeAction,
   quickAddAction,
 } from '@/app/(app)/nutrition/actions'
 import { OFFLINE_MESSAGE, isOffline, useOnlineAction, type OnlineAction } from '@/hooks/useOnlineAction'
 import { useConfirmOnce, type ConfirmOptions } from '@/hooks/useConfirmOnce'
 import { useToast } from '@/providers/ToastProvider'
+import type { BarcodeLookup } from '@/lib/nutrition/barcode'
 import type { EntryAmount } from '@/lib/nutrition/entry-edit'
 import type { DiaryTarget } from '@/lib/nutrition/food-forms'
 import { MEAL_LABELS } from '@/lib/nutrition/labels'
@@ -23,6 +25,10 @@ export interface AddFoodActions {
   quickAdd: (input: QuickAddInput) => void
   logSavedMeal: (meal: SavedMeal) => Promise<void>
   createFood: (input: CreateFoodInput, onCreated: (food: Food) => void) => void
+  // Reads only; a failure (offline, Open Food Facts down) is a toast and onResult isn't called.
+  lookupBarcode: (code: string, onResult: (lookup: BarcodeLookup) => void) => void
+  // False (with the offline toast) when there's no connection, so the camera never starts for nothing.
+  canScan: () => boolean
 }
 
 function savedMealConfirmOptions(savedMeal: SavedMeal, meal: Meal): ConfirmOptions {
@@ -71,6 +77,18 @@ export function useAddFoodActions({ date, meal }: DiaryTarget): AddFoodActions {
       void run(async () => {
         const result = await createFoodAction(input)
         if (result.success) onCreated(result.data)
+        return result
+      })
+    },
+    canScan: () => {
+      if (!isOffline()) return true
+      toast.error(OFFLINE_MESSAGE)
+      return false
+    },
+    lookupBarcode: (code, onResult) => {
+      void run(async () => {
+        const result = await lookupBarcodeAction(code)
+        if (result.success) onResult(result.data)
         return result
       })
     },

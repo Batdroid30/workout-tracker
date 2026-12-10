@@ -1,13 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Zap } from 'lucide-react'
+import { Plus, ScanBarcode, Zap } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { useAddFoodActions, type AddFoodActions } from '@/hooks/useAddFoodActions'
 import type { RecentFood } from '@/lib/data/nutrition'
+import type { BarcodeLookup } from '@/lib/nutrition/barcode'
 import type { FoodPick } from '@/lib/nutrition/entry-edit'
-import type { DiaryTarget } from '@/lib/nutrition/food-forms'
+import { prefillFromLookup, type DiaryTarget, type FoodPrefill } from '@/lib/nutrition/food-forms'
 import type { Food, SavedMeal } from '@/types/nutrition'
+import { BarcodeScannerSheet } from './BarcodeScannerSheet'
 import { CreateFoodSheet } from './CreateFoodSheet'
 import { FoodSearch } from './FoodSearch'
 import { QuantitySheet } from './QuantitySheet'
@@ -16,7 +18,8 @@ import { QuickAddSheet } from './QuickAddSheet'
 type OpenSheet =
   | { kind: 'quantity'; pick: FoodPick }
   | { kind: 'quickAdd' }
-  | { kind: 'createFood' }
+  | { kind: 'createFood'; prefill?: FoodPrefill }
+  | { kind: 'scan' }
 
 interface AddFoodFlowProps {
   target: DiaryTarget
@@ -33,15 +36,32 @@ interface ActiveSheetProps {
   onClose: () => void
 }
 
+// A food you saved before goes straight to its amount; anything else is checked in Create food first.
+function sheetForLookup(lookup: BarcodeLookup): OpenSheet {
+  if (lookup.kind === 'own') return { kind: 'quantity', pick: { food: lookup.food } }
+  return { kind: 'createFood', prefill: prefillFromLookup(lookup) }
+}
+
 // A food created here goes straight into the quantity sheet, so it's logged in the same flow.
 function ActiveSheet({ sheet, target, actions, onOpen, onClose }: ActiveSheetProps) {
   const { isBusy } = actions
   if (sheet.kind === 'quickAdd') {
     return <QuickAddSheet target={target} isPending={isBusy} onSubmit={actions.quickAdd} onClose={onClose} />
   }
+  if (sheet.kind === 'scan') {
+    const lookUp = (code: string) => actions.lookupBarcode(code, lookup => onOpen(sheetForLookup(lookup)))
+    return <BarcodeScannerSheet isLookingUp={isBusy} onCode={lookUp} onClose={onClose} />
+  }
   if (sheet.kind === 'createFood') {
     const openQuantity = (food: Food) => onOpen({ kind: 'quantity', pick: { food } })
-    return <CreateFoodSheet isPending={isBusy} onSubmit={input => actions.createFood(input, openQuantity)} onClose={onClose} />
+    return (
+      <CreateFoodSheet
+        prefill={sheet.prefill}
+        isPending={isBusy}
+        onSubmit={input => actions.createFood(input, openQuantity)}
+        onClose={onClose}
+      />
+    )
   }
   const { food, serving, quantity } = sheet.pick
   return (
@@ -63,6 +83,9 @@ export function AddFoodFlow({ target, recents, savedMeals, myFoods }: AddFoodFlo
 
   return (
     <>
+      <Button variant="secondary" leadingIcon={<ScanBarcode className="h-4 w-4" aria-hidden="true" />} onClick={() => { if (actions.canScan()) setSheet({ kind: 'scan' }) }}>
+        Scan barcode
+      </Button>
       <div className="grid grid-cols-2 gap-3">
         <Button variant="secondary" leadingIcon={<Zap className="h-4 w-4" aria-hidden="true" />} onClick={() => setSheet({ kind: 'quickAdd' })}>
           Quick add
