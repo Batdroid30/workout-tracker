@@ -133,6 +133,11 @@ const OFF_DRAFT = {
 }
 
 describe('fieldsFromOffDraft', () => {
+  it('rounds values to one decimal, as a label prints them', () => {
+    const fields = fieldsFromOffDraft({ ...OFF_DRAFT, kcal: 391.6666667, protein_g: 23.333333, serving: { label: '1 scoop', grams: 33.33333 } })
+    expect(fields).toMatchObject({ kcal: '391.7', protein: '23.3', servingGrams: '33.3' })
+  })
+
   it('round-trips to the draft values per 100 g', () => {
     expect(createFoodInput(fieldsFromOffDraft(OFF_DRAFT))).toEqual({
       name: 'MuscleBlaze Whey',
